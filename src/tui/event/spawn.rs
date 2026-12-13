@@ -684,8 +684,10 @@ mod tests {
     #[test]
     fn spawn_never_reads_the_selection() {
         let source = include_str!("spawn.rs");
+        // Split on the module opener alone: Windows checks the file out with
+        // CRLF, so a marker spanning a newline would never match there.
         let (production, _) = source
-            .split_once("#[cfg(test)]\nmod tests")
+            .split_once("mod tests {")
             .expect("test module marker");
         for needle in [
             "selected_issue",

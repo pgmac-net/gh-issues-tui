@@ -11,6 +11,7 @@ pub(crate) fn handle_confirm_key(
         Some(false) => {
             app.mode = Mode::Normal;
             app.write_target = None;
+            app.confirm_state_to = None;
             app.status = Some("cancelled".into());
         }
         None => {}
@@ -25,22 +26,12 @@ pub(crate) fn confirm_toggle_state(
     tx: &mpsc::UnboundedSender<AppEvent>,
 ) {
     app.mode = Mode::Normal;
-    let Some(issue) = app.write_target.take() else {
+    let (Some(issue), Some(state)) = (app.write_target.take(), app.confirm_state_to.take()) else {
         return;
     };
-    // The direction is read off the issue as it is now, so a refresh that
-    // already closed it does not turn "close" into "reopen" unseen.
-    let Some(current) = app.issue_by_id(&issue.id).map(|i| i.state) else {
-        app.status = Some(format!(
-            "{} is no longer loaded — state not changed",
-            issue.label()
-        ));
-        return;
-    };
-    let state = match current {
-        IssueState::Open => IssueState::Closed,
-        IssueState::Closed => IssueState::Open,
-    };
+    // The state is the one the popup named when it opened, not a flip of
+    // whatever the issue is now: a refresh that already closed it must not
+    // turn "close" into "reopen" unseen.
     let msg = match state {
         IssueState::Closed => "issue closed",
         IssueState::Open => "issue reopened",

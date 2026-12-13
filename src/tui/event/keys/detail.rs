@@ -53,11 +53,14 @@ pub(crate) fn handle_priority_set_key(
                 // A rank is a model's judgement, and this is the one place it
                 // can delete a real label from a real issue. Name them first
                 // (#162, ADR 0003).
+                let mut labels: Vec<String> = issue.labels.iter().map(|l| l.name.clone()).collect();
+                labels.sort_unstable();
                 app.pending_priority = Some(PendingPriority {
                     target,
                     pick,
                     removes,
                     names,
+                    labels,
                 });
                 app.confirm_choice = ConfirmChoice::No;
                 app.mode = Mode::ConfirmPriority;

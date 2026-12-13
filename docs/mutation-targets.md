@@ -24,13 +24,18 @@ A write goes to the issue its popup was opened on, not to whichever issue is sel
   - Move picker: `PickerState.move_from`, set when the picker opens, then `PendingMove.issue`.
   - Priority confirm: `PendingPriority.target`.
 - **`spawn.rs`**: `with_issue`, `with_issue_patch` and `with_issue_move` take `&MutationTarget`; `mutate_selected` became `mutate_target`. `MutationFailed` carries `{ subject, error }` so the rate-limit check still sees the raw error.
-- **Reading the issue as it is now**: `x` works out close-or-reopen from the loaded issue (`issue_by_id`), and the priority picker derives its label set from it. If the issue is no longer loaded they say so and write nothing, since there is nothing to derive from. A plain write (title, assignees, labels, comments, move) still goes, and `patch_issue` finds no entry to patch.
+- **The popup and the write agree**: the three confirm popups render from what was recorded, never the selection. `x` records the state it will write (`App.confirm_state_to`) beside the target, so the wording (`close issue api#12?`) and the write are one decision, and a refresh that already flipped the issue cannot turn "close" into "reopen". The move popup names `PendingMove.issue`, the priority popup `PendingPriority.target`.
+- **A whole-set write checks its basis**: the priority confirm replaces the issue's entire label set, so `PendingPriority.labels` holds the issue's label names as they were when the pick was committed, and the write is dropped (`api#12 changed since you chose — priority not set`) if they differ, or if the issue is no longer loaded. The picker derives its label set from the loaded issue (`issue_by_id`) and says so when it is gone. Plain writes (title, assignees, labels, comments, move) still go when the issue has left the list, and `patch_issue` finds no entry to patch.
 - **Comment follow-up**: after a comment write, the thread refetched and dropped from the cache is the written issue's (`written_thread_refresh`), still only while the detail pane is open.
 - **Unchanged on purpose**: the `LabelOptions` and `PriorityOptions` handlers still compare against the selection. They decide whether the options *arrive* in time to be shown for the issue you are on, not where a write goes.
 
 ## Guard
 
 `spawn_never_reads_the_selection` fails if `spawn.rs` mentions `selected_issue`, `selected_target`, `selected_repo`, `selected_home` or `app.selected`. The behaviour tests in `keys/normal.rs` open each popup with its real key, move the selection to another issue, submit, and assert the status names the first one (`x`, `t`, `a`, new comment, edit description, `l`, `p`, `m`). Mutating `confirm_toggle_state` back to the selection fails the `x` test with `r#2` against `r#1`.
+
+## Review follow-up
+
+An automated review of the first commit pointed out that the confirm popups still printed the *selected* issue's number while the write went to the recorded one, so a refresh under the popup would show one issue and write another. Fixed in the same PR: the popups render from the recorded target, `x` carries its state, and the priority confirm refuses a changed label set. The guard test also failed on Windows at first, because it split the source on a marker spanning a newline and Windows checks the file out with CRLF.
 
 ## Deviations from the plan
 

@@ -140,6 +140,10 @@ pub struct App {
     /// input will write (#294): named when it opened, taken on submit, so a
     /// refresh under the popup cannot retarget the write.
     pub write_target: Option<MutationTarget>,
+    /// The state the open close/reopen confirm will write (#294): fixed when
+    /// `x` is pressed, so the popup's wording and the write cannot disagree
+    /// even if a refresh flips the issue underneath.
+    pub confirm_state_to: Option<IssueState>,
     /// Cursor position for the calendar date picker.
     pub calendar_cursor: NaiveDate,
     pub loading: bool,
@@ -274,6 +278,7 @@ impl App {
             editor: EditorState::default(),
             confirm_choice: ConfirmChoice::No,
             write_target: None,
+            confirm_state_to: None,
             calendar_cursor: crate::localtime::today(),
             loading: true,
             loading_since: None,

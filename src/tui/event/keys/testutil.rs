@@ -84,6 +84,7 @@ pub(crate) fn comment_editor_test_app() -> App {
 pub(crate) fn confirm_test_app() -> (App, Provider, mpsc::UnboundedSender<AppEvent>) {
     let (mut app, _issue_id) = app_with_issue(&[]);
     app.write_target = app.selected_target();
+    app.confirm_state_to = Some(IssueState::Closed);
     app.mode = Mode::ConfirmState;
     app.confirm_choice = ConfirmChoice::No;
     let client = test_client();

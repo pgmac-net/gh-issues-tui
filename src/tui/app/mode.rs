@@ -222,6 +222,10 @@ pub struct PendingPriority {
     pub removes: Vec<String>,
     /// The full label set to write.
     pub names: Vec<String>,
+    /// The issue's label names, sorted, when the pick was committed. The
+    /// write replaces the whole set, so it is dropped if they have changed
+    /// since the user read what it removes.
+    pub labels: Vec<String>,
 }
 
 /// Which element of the inline comment section (`Mode::CommentEditor`) has

@@ -49,6 +49,12 @@ pub(super) fn confirm_app(state: IssueState) -> App {
         issues: vec![i],
     }]);
     app.selected = 1; // 0 = repo header, 1 = the issue
+    // What `x` records when it opens the popup (#294).
+    app.write_target = app.selected_target();
+    app.confirm_state_to = Some(match state {
+        IssueState::Open => IssueState::Closed,
+        IssueState::Closed => IssueState::Open,
+    });
     app.mode = super::Mode::ConfirmState;
     app
 }

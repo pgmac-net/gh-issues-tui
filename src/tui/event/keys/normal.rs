@@ -385,6 +385,10 @@ pub(crate) fn handle_normal_key(
         }
         KeyCode::Char('x') => {
             if let Some(target) = app.selected_target() {
+                app.confirm_state_to = app.selected_issue().map(|i| match i.state {
+                    IssueState::Open => IssueState::Closed,
+                    IssueState::Closed => IssueState::Open,
+                });
                 app.write_target = Some(target);
                 app.confirm_choice = ConfirmChoice::No;
                 app.mode = Mode::ConfirmState;

@@ -37,7 +37,26 @@ fn confirm_priority(app: &mut App, client: &Provider, tx: &mpsc::UnboundedSender
     // The label set and the issue were both captured at picker-commit time
     // (#294), so a refetch while this popup was open writes the names the
     // user just read to the issue they were read from.
-    let PendingPriority { target, names, .. } = pending;
+    let PendingPriority {
+        target,
+        names,
+        labels,
+        ..
+    } = pending;
+    // The write replaces the whole label set, so it must still be the set
+    // the removals were worked out from.
+    let unchanged = app.issue_by_id(&target.id).is_some_and(|i| {
+        let mut now: Vec<&str> = i.labels.iter().map(|l| l.name.as_str()).collect();
+        now.sort_unstable();
+        now == labels.iter().map(String::as_str).collect::<Vec<_>>()
+    });
+    if !unchanged {
+        app.status = Some(format!(
+            "{} changed since you chose \u{2014} priority not set",
+            target.label()
+        ));
+        return;
+    }
     let (org, repo) = (target.org.clone(), target.repo.clone());
     with_issue_patch(
         app,
@@ -333,6 +352,7 @@ mod tests {
             pick: Some("P1".into()),
             removes: vec!["blocker".into()],
             names: vec!["bug".into(), "P1".into()],
+            labels: vec!["blocker".into(), "bug".into()],
         });
         app.confirm_choice = ConfirmChoice::No;
         app.mode = Mode::ConfirmPriority;
@@ -382,6 +402,32 @@ mod tests {
 
         assert_eq!(app.mode, Mode::Normal);
         assert!(app.pending_priority.is_none());
+    }
+
+    #[test]
+    fn a_label_change_under_the_popup_drops_the_write() {
+        let (mut app, client) = pending_app();
+        let id = app.pending_priority.as_ref().unwrap().target.id.clone();
+        // A refresh brought a label the user never saw in the removals.
+        for repo in &mut app.repos {
+            for issue in repo.issues.iter_mut().filter(|i| i.id == id) {
+                issue.labels.push(crate::provider::types::Label {
+                    name: "added-meanwhile".into(),
+                    ..Default::default()
+                });
+            }
+        }
+
+        handle_confirm_priority_key(&mut app, key(KeyCode::Char('y')), &client, &tx());
+
+        assert_eq!(app.mode, Mode::Normal);
+        assert!(
+            app.status
+                .as_deref()
+                .is_some_and(|s| s.contains("priority not set")),
+            "{:?}",
+            app.status
+        );
     }
 
     #[tokio::test]

@@ -50,19 +50,6 @@ impl App {
 }
 
 #[cfg(test)]
-impl MutationTarget {
-    /// A target for an issue that is not loaded anywhere.
-    pub fn fake(id: &str) -> Self {
-        Self {
-            id: id.into(),
-            org: "org".into(),
-            repo: "gone".into(),
-            number: 99,
-        }
-    }
-}
-
-#[cfg(test)]
 impl App {
     /// The write target of loaded issue `id`, wherever the selection is.
     pub fn target_of(&self, id: &str) -> MutationTarget {
