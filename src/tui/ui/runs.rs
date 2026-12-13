@@ -22,6 +22,10 @@ pub(super) fn tab_title(app: &App, t: &Theme) -> Line<'static> {
     if !app.runs.supported {
         return Line::from(" comments ");
     }
+    // A project PR (#289) has runs and nothing else to switch to.
+    if app.selected_project_pr().is_some() {
+        return Line::from(" runs ");
+    }
     let style = |tab| {
         if app.runs.tab == tab {
             Style::default().fg(t.accent).add_modifier(Modifier::BOLD)

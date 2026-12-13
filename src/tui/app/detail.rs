@@ -373,6 +373,16 @@ impl App {
     /// was newly opened and its comments need fetching. No-op (`None`)
     /// on repo header rows — there `→` keeps meaning "expand the group".
     pub fn enter_detail(&mut self) -> Option<String> {
+        // A project PR (#289) has no comment thread here: the pane shows its
+        // header and runs, which the runs scheduling loads.
+        if self.selected_project_pr().is_some() {
+            if self.detail.open {
+                self.focus = Focus::Detail;
+            } else {
+                self.open_detail();
+            }
+            return None;
+        }
         let id = self.selected_issue().map(|i| i.id.clone())?;
         if self.detail.open {
             self.focus = Focus::Detail;

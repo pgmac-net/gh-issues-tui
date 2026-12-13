@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 use crate::provider::error::{ProviderError, Result};
 use crate::provider::http::parse_at;
-use crate::provider::types::{ProjectItems, ProjectRef};
+use crate::provider::types::{PrRef, PrState, ProjectItems, ProjectPr, ProjectRef};
 
 use super::Client;
 use super::client::scope_reason;
@@ -37,8 +37,9 @@ pub(super) const PROJECTS_QUERY: &str = "query($org: String!, $cursor: String) {
 }";
 
 /// One page of a project's items: each item's content type, the issue's node
-/// id when it is one, and its `Status` value. No connection inside an item,
-/// so a page of 100 costs about one point.
+/// id when it is one, a pull request's row fields when it is one (#289), and
+/// its `Status` value. Scalars and one object inside an item, never a
+/// connection, so a page of 100 costs about one point.
 pub(super) const PROJECT_ITEMS_QUERY: &str =
     "query($org: String!, $number: Int!, $cursor: String) {
   rateLimit { cost }
@@ -51,7 +52,14 @@ pub(super) const PROJECT_ITEMS_QUERY: &str =
         items(first: 100, after: $cursor) {
           pageInfo { hasNextPage endCursor }
           nodes {
-            content { __typename ... on Issue { id } }
+            content {
+              __typename
+              ... on Issue { id }
+              ... on PullRequest {
+                id number title state isDraft url headRefOid
+                repository { name owner { login } }
+              }
+            }
             fieldValueByName(name: \"Status\") {
               ... on ProjectV2ItemFieldSingleSelectValue { name }
             }
@@ -100,10 +108,62 @@ struct ItemNode {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Content {
     #[serde(rename = "__typename")]
     typename: String,
     id: Option<String>,
+    // A pull request's fields (#289); absent for every other type.
+    number: Option<u64>,
+    title: Option<String>,
+    state: Option<String>,
+    #[serde(default)]
+    is_draft: bool,
+    url: Option<String>,
+    head_ref_oid: Option<String>,
+    repository: Option<RepoOf>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RepoOf {
+    name: String,
+    owner: OwnerOf,
+}
+
+#[derive(Debug, Deserialize)]
+struct OwnerOf {
+    login: String,
+}
+
+impl Content {
+    /// The pull request this content is, when it is one with every field a
+    /// row needs; otherwise `None`, and the item is counted as other.
+    fn pull_request(&self, status: Option<String>) -> Option<ProjectPr> {
+        if self.typename != "PullRequest" {
+            return None;
+        }
+        let repo = self.repository.as_ref()?;
+        let state = match self.state.as_deref()? {
+            "OPEN" => PrState::Open,
+            "MERGED" => PrState::Merged,
+            "CLOSED" => PrState::Closed,
+            _ => return None,
+        };
+        Some(ProjectPr {
+            id: self.id.clone()?,
+            pr: PrRef {
+                owner: repo.owner.login.clone(),
+                repo: repo.name.clone(),
+                number: self.number?,
+            },
+            title: self.title.clone().unwrap_or_default(),
+            state,
+            draft: self.is_draft,
+            url: self.url.clone().unwrap_or_default(),
+            head_sha: self.head_ref_oid.clone().unwrap_or_default(),
+            status,
+        })
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -180,21 +240,28 @@ fn owner(data: &Value, org: &str) -> Result<Value> {
     }
 }
 
-/// Add one page of items: issues by id with their Status, everything else
-/// (pull requests, drafts, items hidden from the token) counted.
+/// Add one page of items: issues by id with their Status, pull requests
+/// with their row fields (#289), everything else (drafts, items hidden from
+/// the token) counted.
 fn fold_items(items: &mut ProjectItems, nodes: Vec<Option<ItemNode>>) {
     for node in nodes {
-        let issue_id = node.as_ref().and_then(|n| {
-            n.content
-                .as_ref()
-                .filter(|c| c.typename == "Issue")
-                .and_then(|c| c.id.clone())
-        });
-        match (issue_id, node) {
-            (Some(id), Some(n)) => {
-                let status = n.field_value_by_name.and_then(|s| s.name);
-                items.issues.insert(id, status);
+        let Some(ItemNode {
+            content: Some(content),
+            field_value_by_name,
+        }) = node
+        else {
+            items.other += 1;
+            continue;
+        };
+        let status = field_value_by_name.and_then(|s| s.name);
+        match content.typename.as_str() {
+            "Issue" if content.id.is_some() => {
+                items.issues.insert(content.id.unwrap_or_default(), status);
             }
+            "PullRequest" => match content.pull_request(status) {
+                Some(pr) => items.prs.push(pr),
+                None => items.other += 1,
+            },
             _ => items.other += 1,
         }
     }
@@ -244,8 +311,13 @@ mod tests {
                   "fieldValueByName": { "name": "Backlog" } },
                 { "content": { "__typename": "Issue", "id": "I_2" },
                   "fieldValueByName": null },
-                { "content": { "__typename": "PullRequest", "id": "PR_1" },
+                { "content": { "__typename": "PullRequest", "id": "PR_1",
+                    "number": 7, "title": "Add SLO", "state": "MERGED",
+                    "isDraft": false, "url": "https://x/pull/7", "headRefOid": "abc",
+                    "repository": { "name": "sre", "owner": { "login": "pgmac-net" } } },
                   "fieldValueByName": { "name": "Done" } },
+                { "content": { "__typename": "PullRequest", "id": "PR_2" },
+                  "fieldValueByName": null },
                 { "content": { "__typename": "DraftIssue" }, "fieldValueByName": null },
                 { "content": null, "fieldValueByName": null },
                 null,
@@ -254,8 +326,17 @@ mod tests {
         assert_eq!(items.issues.get("I_1"), Some(&Some("Backlog".into())));
         assert_eq!(items.issues.get("I_2"), Some(&None));
         assert!(!items.issues.contains_key("PR_1"));
+        // #289: a PR with its fields is kept, with its Status; one missing
+        // them (the token could not read it) is counted as other.
+        assert_eq!(items.prs.len(), 1);
+        let pr = &items.prs[0];
+        assert_eq!(pr.id, "PR_1");
+        assert_eq!(pr.pr.label(), "pgmac-net/sre#7");
+        assert_eq!(pr.state, PrState::Merged);
+        assert_eq!(pr.head_sha, "abc");
+        assert_eq!(pr.status.as_deref(), Some("Done"));
         assert_eq!(items.other, 4);
-        assert_eq!(items.total(), 6);
+        assert_eq!(items.issues.len() + items.prs.len() + items.other, 7);
     }
 
     #[test]

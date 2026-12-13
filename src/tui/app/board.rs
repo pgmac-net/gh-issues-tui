@@ -12,12 +12,14 @@
 use super::prelude::*;
 use super::subtree::Ranks;
 
-/// One Status group as drawn: the option name (`None` is **No status**) and
-/// how many issues it holds, collapsed or not.
+/// One Status group as drawn: the option name (`None` is **No status**),
+/// how many issues it holds and how many pull requests (#289), collapsed or
+/// not. PRs are never counted as issues.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StatusGroup {
     pub name: Option<String>,
     pub count: usize,
+    pub prs: usize,
 }
 
 impl StatusGroup {
@@ -97,12 +99,21 @@ impl App {
                 members.push((status, (ri, ii)));
             }
         }
+        // The project's PRs (#289): every one that passes, in any repo, with
+        // its own Status.
+        let prs: Vec<(Option<String>, usize)> = self
+            .passing_prs(repo_exact)
+            .into_iter()
+            .map(|p| (self.project_prs()[p].status.clone(), p))
+            .collect();
         // Options first, in the project's order; then values it no longer
         // lists, by name; then No status.
         let mut names: Vec<Option<String>> = options.iter().cloned().map(Some).collect();
         let mut extra: Vec<String> = members
             .iter()
-            .filter_map(|(s, _)| s.clone())
+            .map(|(s, _)| s)
+            .chain(prs.iter().map(|(s, _)| s))
+            .filter_map(Clone::clone)
             .filter(|s| !options.contains(s))
             .collect();
         extra.sort();
@@ -118,13 +129,19 @@ impl App {
                 .filter(|(s, _)| *s == name)
                 .map(|(_, at)| *at)
                 .collect();
-            if in_group.is_empty() && self.filters.hide_empty {
+            let group_prs: Vec<usize> = prs
+                .iter()
+                .filter(|(s, _)| *s == name)
+                .map(|(_, p)| *p)
+                .collect();
+            if in_group.is_empty() && group_prs.is_empty() && self.filters.hide_empty {
                 continue;
             }
             in_group.sort_by_key(|&(ri, ii)| rank.loaded[ri][ii]);
             let group = StatusGroup {
                 name,
                 count: in_group.len(),
+                prs: group_prs.len(),
             };
             rows.push(Row::StatusHeader {
                 group: groups.len(),
@@ -136,6 +153,7 @@ impl App {
                     depth: 0,
                     branch: false,
                 }));
+                rows.extend(group_prs.into_iter().map(|pr| Row::ProjectPr { pr }));
             }
             groups.push(group);
         }
@@ -255,6 +273,7 @@ pub(crate) fn board_test_app() -> App {
             .collect(),
             other: 0,
             statuses: vec!["Backlog".into(), "In Progress".into(), "Done".into()],
+            prs: Vec::new(),
         })),
     });
     a.board = true;

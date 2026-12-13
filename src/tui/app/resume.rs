@@ -98,6 +98,7 @@ impl App {
             Row::StatusHeader { group } => Some(Selected::Status(
                 self.status_groups.get(*group)?.key().to_string(),
             )),
+            row @ Row::ProjectPr { .. } => Some(Selected::Pr(self.row_pr(row)?.id.clone())),
             row => self
                 .row_issue_id(row)
                 .map(|id| Selected::Issue(id.to_string())),
@@ -166,6 +167,20 @@ impl App {
         let Some(r) = self.resume.take() else { return };
         match &r.selected {
             Some(Selected::Issue(id)) => self.reselect(Some(id.clone())),
+            // A PR row (#289) is found by its node id, like an issue, but
+            // only once the project's items have landed: until then it waits.
+            Some(Selected::Pr(id)) => {
+                if self
+                    .filters
+                    .project
+                    .as_ref()
+                    .is_some_and(|p| p.items.is_none())
+                {
+                    self.projects.resume_pr = Some((id.clone(), r.detail_open));
+                } else {
+                    self.reselect(Some(id.clone()));
+                }
+            }
             Some(Selected::Repo(name)) => {
                 if let Some(idx) = self.rows.iter().position(|row| {
                     matches!(row, Row::RepoHeader { repo_idx }
@@ -181,6 +196,7 @@ impl App {
         // The pane only makes sense with an issue under the cursor, or a repo
         // header with CI behind it: the repo workflows view (#266).
         let pane = self.selected_issue().is_some()
+            || self.selected_project_pr().is_some()
             || (self.selected_is_repo_header() && self.runs.supported);
         if r.detail_open && pane {
             self.open_detail();

@@ -46,6 +46,21 @@ pub(crate) fn handle_normal_key(
         ));
         return;
     }
+    // A project's pull request (#289, ADR 0015) is read-only here: it is
+    // no issue, and nothing in this app writes to a PR.
+    if let Some(pr) = app.selected_project_pr()
+        && !key.modifiers.contains(KeyModifiers::CONTROL)
+        && matches!(
+            key.code,
+            KeyCode::Char('x' | 'e' | 'c' | 'a' | 'l' | 't' | 'p' | 'm' | 'A')
+        )
+    {
+        app.status = Some(format!(
+            "{} is a pull request, read-only here (o opens it)",
+            app.pr_ref_label(pr)
+        ));
+        return;
+    }
     match key.code {
         KeyCode::Char('q') => {
             if app.detail.open {
@@ -329,6 +344,7 @@ pub(crate) fn handle_normal_key(
                         .map(|s| s.url.clone())
                         .filter(|u| !u.is_empty())
                 })
+                .or_else(|| app.selected_project_pr().map(|p| p.url.clone()))
                 .or_else(|| app.selected_repo().map(|r| r.repo_url.clone()));
             if let Some(url) = url {
                 match open::that(&url) {
@@ -886,6 +902,39 @@ mod tests {
         assert_eq!(app.selected_target().unwrap().label(), "r#1");
         app.selected = 0; // the repo header
         assert!(app.selected_target().is_none());
+    }
+
+    /// #289: a project PR row is read-only, and `Enter` opens the pane on it.
+    #[tokio::test]
+    async fn a_project_pr_row_refuses_writes_and_opens_the_pane() {
+        let mut app = crate::tui::app::project_prs_test_app();
+        app.selected = app
+            .rows
+            .iter()
+            .position(|r| matches!(r, Row::ProjectPr { .. }))
+            .expect("a PR row");
+        for code in ['x', 't', 'a', 'l', 'p', 'm', 'e', 'c'] {
+            app.status = None;
+            press(&mut app, key(KeyCode::Char(code)));
+            assert_eq!(
+                app.status.as_deref(),
+                Some("api#40 is a pull request, read-only here (o opens it)"),
+                "{code}"
+            );
+            assert_eq!(app.mode, Mode::Normal, "{code}");
+            assert!(app.write_target.is_none() && app.picker.label_issue.is_none());
+        }
+        app.copy_format = "{owner}/{repo}#{number}".into();
+        assert_eq!(app.selected_short_ref().as_deref(), Some("org/api#40"));
+        assert_eq!(
+            app.collect_pr_links().len(),
+            1,
+            "P summarises the PR itself"
+        );
+
+        press(&mut app, key(KeyCode::Enter));
+        assert!(app.detail.open);
+        assert_eq!(app.selected_project_pr().unwrap().id, "P1");
     }
 
     /// #288: `v` switches the list between repo and Status groups.

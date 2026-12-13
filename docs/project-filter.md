@@ -1,6 +1,6 @@
 # Project filter and project Status (#286)
 
-The filter editor gains a `project` row: pick one of the org's open GitHub Projects (ProjectV2) and the list shows only the issues that project holds, each with its project Status. This is v1 of the "Project view" ticket; a board view, project PRs and workflows, a Status sub-filter and Linear projects are follow-ups. Terms: *project*, *project item*, *project status*, *project filter* in [CONTEXT.md](../CONTEXT.md). User-facing summary: README → Projects.
+The filter editor gains a `project` row: pick one of the org's open GitHub Projects (ProjectV2) and the list shows only the issues that project holds, each with its project Status. This is v1 of the "Project view" ticket; a board view ([project-board.md](project-board.md), #288), project PRs and workflows ([project-prs.md](project-prs.md), #289), a Status sub-filter and Linear projects are follow-ups. Terms: *project*, *project item*, *project status*, *project filter* in [CONTEXT.md](../CONTEXT.md). User-facing summary: README → Projects.
 
 ## Problem
 
@@ -13,7 +13,7 @@ An org's projects span repos: `pgmac-net` project #1 holds 339 issues and 4 PRs 
 | Scope of v1 | An issue-list filter plus each issue's project Status. The board view, project PRs/workflows, a Status sub-filter and Linear projects are follow-up issues. |
 | Where membership comes from | A fetch of the project's own items (`projectV2(number).items`, 100 per page, about 1 point a page), building issue id → Status. Not `projectItems` on every issue: the bulk query bills nested connections per slot, and a token without `read:project` would then lose the whole list. |
 | Status display | A `[Status]` badge after the issue number and a `project: <title> · status: <value>` line in the detail pane, both only while the filter is on. No Status, no badge. |
-| Items the list does not hold | Hidden, and counted on the info bar: `project: SRE Harness · 13 of 63 loaded`. The filter only narrows (ADR 0008) and never fetches them. |
+| Items the list does not hold | Hidden, and counted on the info bar: `project: SRE Harness · 13 of 63 loaded` (since #289 PRs are counted apart: `13 of 19 issues · 44 PRs`). The filter only narrows (ADR 0008) and never fetches them. |
 | Providers | GitHub only, behind `IssueProvider::supports_projects()`. The row is hidden elsewhere. |
 | Persistence and refresh | Saved in the layout by project number and title. The items refetch with every filtered or org fetch (startup, `Ctrl+R`, auto-widen, auto-refresh), not with `r` on an issue or repo. The project list for the picker is fetched lazily, the first time it opens. |
 | Startup and missing scope | The items are kept in the snapshot, so a resumed project view draws at once. A failed first fetch (for example `token lacks read:project`) clears the filter and says why on the status line; the list is never left empty. A failed refresh keeps the items already shown. |

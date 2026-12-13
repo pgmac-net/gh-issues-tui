@@ -70,21 +70,29 @@ impl App {
             return;
         }
         self.status_groups.clear();
+        let prs = self.passing_prs(repo_exact);
         let mut rows = Vec::new();
         for (ri, repo) in self.repos.iter().enumerate() {
             if !self.filters.repo_matches(&repo.repo, repo_exact) {
                 continue;
             }
             let visible = &passing[ri];
+            // The project's PRs in this repo (#289), after its issues.
+            let repo_prs: Vec<usize> = prs
+                .iter()
+                .copied()
+                .filter(|&p| self.pr_in_repo(&self.project_prs()[p], &repo.repo))
+                .collect();
             // An exact repo filter names the repo outright: keep its header
             // even when empty, or `n` has nothing to attach to (#198).
-            if visible.is_empty() && self.filters.hide_empty && !repo_exact {
+            if visible.is_empty() && repo_prs.is_empty() && self.filters.hide_empty && !repo_exact {
                 continue;
             }
             rows.push(Row::RepoHeader { repo_idx: ri });
             if !self.collapsed.contains(&repo.repo) {
                 // Issues nest under their sub-issue parents (#234).
                 rows.extend(forest.group_rows(ri, visible, &foreign[ri]));
+                rows.extend(repo_prs.into_iter().map(|pr| Row::ProjectPr { pr }));
             }
         }
         self.rows = rows;
@@ -96,7 +104,15 @@ impl App {
     /// What to put the selection back on after the rows are rebuilt: the
     /// selected issue's key. A loaded row only; `None` on a header or stub.
     pub(super) fn selected_key(&self) -> Option<RowKey> {
-        let id = self.row_issue(self.rows.get(self.selected)?)?.id.clone();
+        let row = self.rows.get(self.selected)?;
+        // A PR row (#289) is found again by its node id.
+        if let Some(pr) = self.row_pr(row) {
+            return Some(RowKey {
+                id: pr.id.clone(),
+                link_in: None,
+            });
+        }
+        let id = self.row_issue(row)?.id.clone();
         Some(self.selected_key_for(id))
     }
 
@@ -145,7 +161,10 @@ impl App {
         let at = |want_issue: bool| {
             self.rows.iter().position(|row| {
                 matches!(row, Row::Issue { .. }) == want_issue
-                    && self.row_issue_id(row) == Some(id.as_str())
+                    && self
+                        .row_issue_id(row)
+                        .or_else(|| self.row_pr(row).map(|p| p.id.as_str()))
+                        == Some(id.as_str())
             })
         };
         if let Some(idx) = at(true).or_else(|| at(false)) {
@@ -169,6 +188,15 @@ impl App {
             | Row::Context { repo_idx, .. }
             | Row::RepoHeader { repo_idx } => self.repos.get(*repo_idx),
             Row::StatusHeader { .. } => None,
+            // A project PR (#289): its repo's group in the repo view; on the
+            // board a group spans repos, and a PR is no issue to act on.
+            row @ Row::ProjectPr { .. } => {
+                if self.board_active() {
+                    return None;
+                }
+                let pr = self.row_pr(row)?;
+                self.repos.iter().find(|r| self.pr_in_repo(pr, &r.repo))
+            }
         }
     }
 
@@ -200,6 +228,15 @@ impl App {
     /// `copy_format` (`{owner}`, `{repo}`, `{number}`). `None` when no
     /// issue is selected (e.g. a repo header row).
     pub fn selected_short_ref(&self) -> Option<String> {
+        // A project PR (#289) names itself the same way.
+        if let Some(pr) = self.selected_project_pr() {
+            return Some(
+                self.copy_format
+                    .replace("{owner}", &pr.pr.owner)
+                    .replace("{repo}", &pr.pr.repo)
+                    .replace("{number}", &pr.pr.number.to_string()),
+            );
+        }
         let issue = self.selected_issue()?;
         let (owner, repo) = self.selected_home()?;
         Some(
@@ -291,6 +328,8 @@ impl App {
                 self.set_current_collapsed(false);
             }
             Some(Row::RepoHeader { .. } | Row::StatusHeader { .. }) => self.select_first_issue(),
+            // A project PR (#289) has no level below it but the detail pane.
+            Some(Row::ProjectPr { .. }) => return TreeRight::EnterDetail,
             None => {}
         }
         TreeRight::Handled
@@ -423,7 +462,7 @@ impl App {
                 | Row::Context { repo_idx, .. }
                 | Row::RepoHeader { repo_idx },
             ) => *repo_idx,
-            Some(Row::StatusHeader { .. }) | None => 0,
+            Some(Row::StatusHeader { .. } | Row::ProjectPr { .. }) | None => 0,
         };
         let n = self.repos.len();
         let mut found: Option<usize> = None;

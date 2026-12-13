@@ -336,6 +336,7 @@ mod tests {
                 match row {
                     Row::RepoHeader { repo_idx } => format!("H {}", app.repos[*repo_idx].repo),
                     Row::StatusHeader { group } => format!("S {group}"),
+                    Row::ProjectPr { pr } => format!("P {pr}"),
                     Row::Issue { depth, branch, .. } => {
                         format!("I{depth} #{}{}", num(row), plus(*branch))
                     }

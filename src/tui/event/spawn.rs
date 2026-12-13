@@ -485,6 +485,7 @@ pub(crate) fn spawn_runs(
             RunsWork::Poll { prs, hidden } => {
                 Ok(crate::runs::fetch::poll(ci, prs, hidden, &known).await)
             }
+            RunsWork::Pr { pr } => Ok(crate::runs::fetch::load_pr(ci, pr, &known).await),
         };
         let _ = tx.send(AppEvent::Runs {
             issue_id,

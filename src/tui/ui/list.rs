@@ -5,6 +5,45 @@ use crate::tui::app::search::SemanticIndicator;
 use crate::tui::app::{Focus, InputKind, Row};
 use ratatui::widgets::ListState;
 
+/// A group header's count: its issues, and its project PRs apart (#289),
+/// which are never counted as issues.
+pub(super) fn group_count(issues: usize, prs: usize) -> String {
+    match prs {
+        0 => format!("  ({issues})"),
+        1 => format!("  ({issues} \u{b7} 1 PR)"),
+        n => format!("  ({issues} \u{b7} {n} PRs)"),
+    }
+}
+
+/// A project's pull request row (#289): dim, read-only, marked with a
+/// glyph, naming its repo (`owner/repo#N` for another org), its Status and
+/// its state when not plainly open.
+fn pr_item<'a>(app: &App, pr: &crate::provider::types::ProjectPr, t: &Theme) -> ListItem<'a> {
+    use crate::provider::types::PrState;
+    let state = match (pr.state, pr.draft) {
+        (PrState::Merged, _) => Some("merged"),
+        (PrState::Closed, _) => Some("closed"),
+        (PrState::Open, true) => Some("draft"),
+        (PrState::Open, false) => None,
+    };
+    let dim = Style::default().fg(t.dim);
+    let mut spans = vec![
+        Span::styled("   \u{21c4} ".to_string(), dim),
+        Span::styled(format!("{} ", app.pr_ref_label(pr)), dim),
+    ];
+    if let Some(s) = &pr.status {
+        spans.push(Span::styled(format!("[{s}] "), dim));
+    }
+    spans.push(Span::styled(pr.title.clone(), dim));
+    if let Some(s) = state {
+        spans.push(Span::styled(
+            format!("  {s}"),
+            dim.add_modifier(Modifier::ITALIC),
+        ));
+    }
+    ListItem::new(Line::from(spans))
+}
+
 /// Title colour: the priority label's own colour when one is set, default otherwise.
 pub(super) fn draw_list(f: &mut Frame, app: &App, t: &Theme, area: Rect) {
     let board = app.board_active();
@@ -25,7 +64,10 @@ pub(super) fn draw_list(f: &mut Frame, app: &App, t: &Theme, area: Rect) {
                         Style::default().fg(t.accent).add_modifier(Modifier::BOLD),
                     ),
                     Span::styled(
-                        format!("  ({})", app.repo_visible_count(*repo_idx)),
+                        group_count(
+                            app.repo_visible_count(*repo_idx),
+                            app.repo_pr_count(*repo_idx),
+                        ),
                         Style::default().fg(t.dim),
                     ),
                 ]))
@@ -43,7 +85,7 @@ pub(super) fn draw_list(f: &mut Frame, app: &App, t: &Theme, area: Rect) {
                         format!("{arrow} {}", g.label()),
                         Style::default().fg(t.accent).add_modifier(Modifier::BOLD),
                     ),
-                    Span::styled(format!("  ({})", g.count), Style::default().fg(t.dim)),
+                    Span::styled(group_count(g.count, g.prs), Style::default().fg(t.dim)),
                 ]))
             }
             Row::Issue {
@@ -71,6 +113,10 @@ pub(super) fn draw_list(f: &mut Frame, app: &App, t: &Theme, area: Rect) {
                 branch,
                 ..
             } => context_item(app, row, *repo_idx, *depth, *branch, t),
+            Row::ProjectPr { .. } => match app.row_pr(row) {
+                Some(pr) => pr_item(app, pr, t),
+                None => ListItem::new(""),
+            },
         })
         .collect();
 

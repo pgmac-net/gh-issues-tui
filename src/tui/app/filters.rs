@@ -166,6 +166,21 @@ impl Filters {
             || issue.number.to_string() == needle.trim_start_matches('#')
     }
 
+    /// Whether a filter only an issue can answer is on (#289): one a
+    /// project's pull requests carry nothing to check against, so they hide.
+    pub fn issue_only_active(&self) -> bool {
+        !self.assignee.is_empty()
+            || !self.author.is_empty()
+            || !self.priority.is_empty()
+            || !self.status.is_empty()
+            || self.created_after.is_some()
+            || self.created_before.is_some()
+            || self.updated_after.is_some()
+            || self.updated_before.is_some()
+            || self.closed_after.is_some()
+            || self.closed_before.is_some()
+    }
+
     pub fn matches(&self, issue: &Issue, state: StateFilter) -> bool {
         let state_ok = match state {
             StateFilter::All => true,

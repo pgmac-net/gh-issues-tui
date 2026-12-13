@@ -21,6 +21,7 @@ mod patch;
 mod picker;
 mod pins;
 mod pr;
+mod project_prs;
 pub mod projects;
 mod ranks;
 pub mod readiness;
@@ -53,6 +54,8 @@ pub use help::{HelpState, HelpTopic, StatusLine, Tone};
 pub use mode::*;
 pub use picker::PickerState;
 pub use pr::PrState;
+#[cfg(test)]
+pub(crate) use project_prs::tests::app as project_prs_test_app;
 pub use projects::{ProjectState, ProjectWork};
 pub use ranks::RankState;
 pub use refresh::{FetchTarget, RefreshTarget};
