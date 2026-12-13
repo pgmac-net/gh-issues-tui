@@ -1078,7 +1078,7 @@ mod tests {
     fn golden_confirm_priority_popup_names_every_removal() {
         let mut app = confirm_app(crate::provider::types::IssueState::Open);
         app.pending_priority = Some(crate::tui::app::PendingPriority {
-            issue_id: "id".into(),
+            target: crate::tui::app::MutationTarget::fake("id"),
             pick: Some("P1".into()),
             removes: vec!["blocker".into(), "sev2".into()],
             names: vec!["bug".into(), "P1".into()],
@@ -1099,7 +1099,7 @@ mod tests {
     fn golden_confirm_priority_popup_says_clear_when_nothing_is_picked() {
         let mut app = confirm_app(crate::provider::types::IssueState::Open);
         app.pending_priority = Some(crate::tui::app::PendingPriority {
-            issue_id: "id".into(),
+            target: crate::tui::app::MutationTarget::fake("id"),
             pick: None,
             removes: vec!["blocker".into()],
             names: vec!["bug".into()],

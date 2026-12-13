@@ -20,11 +20,11 @@ pub(crate) fn handle_move_picker_key(app: &mut App, key: KeyEvent) {
                 return;
             };
             let target = app.picker.options[orig].clone();
-            let Some(issue_id) = app.selected_issue().map(|i| i.id.clone()) else {
+            let Some(issue) = app.picker.move_from.take() else {
                 app.mode = Mode::Normal;
                 return;
             };
-            app.pending_move = Some(PendingMove { issue_id, target });
+            app.pending_move = Some(PendingMove { issue, target });
             app.confirm_choice = ConfirmChoice::No;
             app.mode = Mode::ConfirmMove;
         }
@@ -58,23 +58,17 @@ fn confirm_move(app: &mut App, client: &Provider, tx: &mpsc::UnboundedSender<App
     let Some(pending) = app.pending_move.take() else {
         return;
     };
-    // The picker captured the issue id at commit time; a refetch or
-    // selection change while the confirm popup was open must not let this
-    // mutation land on a different issue.
-    let still_target = app
-        .selected_issue()
-        .is_some_and(|i| i.id == pending.issue_id);
-    if !still_target {
-        app.status = Some("selection changed — issue not moved".into());
-        return;
-    }
-    let org = app.org.clone();
+    // The issue was named when the picker committed (#294): a refetch or
+    // selection change while the confirm popup was open moves the write
+    // nowhere.
+    let org = pending.issue.org.clone();
     let target = pending.target.clone();
     let msg = format!("moved to {target}");
     with_issue_move(
         app,
         client,
         tx,
+        &pending.issue,
         msg,
         target.clone(),
         move |c, id| async move { c.move_issue(&id, &org, &target).await },
@@ -123,7 +117,7 @@ mod tests {
         assert_eq!(
             app.pending_move,
             Some(PendingMove {
-                issue_id,
+                issue: app.target_of(&issue_id),
                 target: "other-repo".into(),
             })
         );
@@ -145,7 +139,7 @@ mod tests {
         let (mut app, client, tx) = move_test_app();
         let issue_id = app.selected_issue().unwrap().id.clone();
         app.pending_move = Some(PendingMove {
-            issue_id,
+            issue: app.target_of(&issue_id),
             target: "other-repo".into(),
         });
         app.mode = Mode::ConfirmMove;
@@ -163,7 +157,7 @@ mod tests {
         let (mut app, client, tx) = move_test_app();
         let issue_id = app.selected_issue().unwrap().id.clone();
         app.pending_move = Some(PendingMove {
-            issue_id,
+            issue: app.target_of(&issue_id),
             target: "other-repo".into(),
         });
         app.mode = Mode::ConfirmMove;
@@ -172,14 +166,16 @@ mod tests {
         handle_confirm_move_key(&mut app, key(KeyCode::Enter), &client, &tx);
 
         assert_eq!(app.mode, Mode::Normal);
-        assert_eq!(app.status.as_deref(), Some("working…"));
+        assert_eq!(app.status.as_deref(), Some("working… r#1"));
     }
 
-    #[test]
-    fn confirm_drops_a_stale_pending_move_whose_issue_scrolled_away() {
+    #[tokio::test]
+    async fn confirm_moves_the_recorded_issue_when_the_selection_has_moved_on() {
         let (mut app, client, tx) = move_test_app();
+        let issue_id = app.selected_issue().unwrap().id.clone();
+        app.selected = 0; // a refresh left the selection on a header
         app.pending_move = Some(PendingMove {
-            issue_id: "I_gone".into(),
+            issue: app.target_of(&issue_id),
             target: "other-repo".into(),
         });
         app.mode = Mode::ConfirmMove;
@@ -188,10 +184,7 @@ mod tests {
         handle_confirm_move_key(&mut app, key(KeyCode::Enter), &client, &tx);
 
         assert_eq!(app.mode, Mode::Normal);
-        assert_eq!(
-            app.status.as_deref(),
-            Some("selection changed — issue not moved")
-        );
+        assert_eq!(app.status.as_deref(), Some("working… r#1"));
         assert!(app.pending_move.is_none());
     }
 }

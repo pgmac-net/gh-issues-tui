@@ -10,6 +10,7 @@ pub(crate) fn handle_confirm_key(
         Some(true) => confirm_toggle_state(app, client, tx),
         Some(false) => {
             app.mode = Mode::Normal;
+            app.write_target = None;
             app.status = Some("cancelled".into());
         }
         None => {}
@@ -24,19 +25,28 @@ pub(crate) fn confirm_toggle_state(
     tx: &mpsc::UnboundedSender<AppEvent>,
 ) {
     app.mode = Mode::Normal;
-    let target = match app.selected_issue() {
-        Some(i) => match i.state {
-            IssueState::Open => IssueState::Closed,
-            IssueState::Closed => IssueState::Open,
-        },
-        None => return,
+    let Some(issue) = app.write_target.take() else {
+        return;
     };
-    let msg = match target {
+    // The direction is read off the issue as it is now, so a refresh that
+    // already closed it does not turn "close" into "reopen" unseen.
+    let Some(current) = app.issue_by_id(&issue.id).map(|i| i.state) else {
+        app.status = Some(format!(
+            "{} is no longer loaded — state not changed",
+            issue.label()
+        ));
+        return;
+    };
+    let state = match current {
+        IssueState::Open => IssueState::Closed,
+        IssueState::Closed => IssueState::Open,
+    };
+    let msg = match state {
         IssueState::Closed => "issue closed",
         IssueState::Open => "issue reopened",
     };
-    with_issue_patch(app, client, tx, msg, move |c, id| async move {
-        c.set_state(&id, target).await
+    with_issue_patch(app, client, tx, &issue, msg, move |c, id| async move {
+        c.set_state(&id, state).await
     });
 }
 
@@ -90,7 +100,7 @@ mod tests {
         handle_confirm_key(&mut app, key(KeyCode::Enter), &client, &tx);
 
         assert_eq!(app.mode, Mode::Normal);
-        assert_eq!(app.status.as_deref(), Some("working…"));
+        assert_eq!(app.status.as_deref(), Some("working… r#1"));
     }
 
     #[tokio::test]
@@ -101,7 +111,7 @@ mod tests {
         handle_confirm_key(&mut app, key(KeyCode::Char('y')), &client, &tx);
 
         assert_eq!(app.mode, Mode::Normal);
-        assert_eq!(app.status.as_deref(), Some("working…"));
+        assert_eq!(app.status.as_deref(), Some("working… r#1"));
     }
 
     #[test]

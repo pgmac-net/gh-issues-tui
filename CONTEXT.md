@@ -109,3 +109,5 @@ Terms used across this repo's code and docs.
 **Board view** (#288): the list grouped by project status instead of repo, toggled with `v` while a project filter is on (`App.board`; `board_active()` says whether it is in effect). *Avoid*: "board" for GitHub's own board layout, which this only mirrors.
 
 **Status group**: one project status's issues in the board view, under a `Row::StatusHeader`. Flat: no sub-issue nesting, no context rows. **No status** is the group for issues without one, keyed `""`. *Avoid*: "column".
+
+**Mutation target** (#294): the issue a write acts on, named when the popup that leads to it opens (`MutationTarget`: id, org, repo, number) and carried to submit. Never "the selected issue" at submit time. *Avoid*: "selected issue" for a write's subject.

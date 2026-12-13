@@ -10,6 +10,7 @@ pub(crate) fn handle_input_key(
 ) {
     match key.code {
         KeyCode::Esc => {
+            app.write_target = None;
             app.mode = match kind {
                 InputKind::FilterField(_) => Mode::FilterMenu,
                 _ => Mode::Normal,
@@ -41,23 +42,35 @@ pub(crate) fn submit_input(
             }
         }
         InputKind::Assignees => {
+            let Some(issue) = app.write_target.take() else {
+                return;
+            };
             let logins = split_csv(&value);
             with_issue_patch(
                 app,
                 client,
                 tx,
+                &issue,
                 "assignees updated",
                 move |c, id| async move { c.set_assignees(&id, &logins).await },
             );
         }
         InputKind::Title => {
+            let Some(issue) = app.write_target.take() else {
+                return;
+            };
             if value.trim().is_empty() {
                 app.status = Some("empty title discarded".into());
                 return;
             }
-            with_issue_patch(app, client, tx, "title updated", move |c, id| async move {
-                c.update_title(&id, &value).await
-            });
+            with_issue_patch(
+                app,
+                client,
+                tx,
+                &issue,
+                "title updated",
+                move |c, id| async move { c.update_title(&id, &value).await },
+            );
         }
         InputKind::Org => {
             let org = value.trim().to_string();

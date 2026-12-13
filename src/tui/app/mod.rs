@@ -35,6 +35,7 @@ pub mod runs;
 mod scope;
 pub mod search;
 mod subtree;
+mod target;
 mod vocab;
 
 #[cfg(test)]
@@ -62,6 +63,7 @@ pub use run_filter::RunFilterField;
 pub use run_tree::{RunRow, RunRowKind, RunsData};
 pub use runs::{DetailTab, RunsFetch, RunsState, RunsWork};
 pub use scope::Loaded;
+pub use target::MutationTarget;
 pub use vocab::Vocab;
 
 use prelude::*;
@@ -134,6 +136,10 @@ pub struct App {
     /// Which button has keys in the `Mode::ConfirmState` popup; reset to
     /// `No` each time the popup opens.
     pub confirm_choice: ConfirmChoice,
+    /// The issue the open close/reopen confirm, title input or assignees
+    /// input will write (#294): named when it opened, taken on submit, so a
+    /// refresh under the popup cannot retarget the write.
+    pub write_target: Option<MutationTarget>,
     /// Cursor position for the calendar date picker.
     pub calendar_cursor: NaiveDate,
     pub loading: bool,
@@ -267,6 +273,7 @@ impl App {
             issue_form: None,
             editor: EditorState::default(),
             confirm_choice: ConfirmChoice::No,
+            write_target: None,
             calendar_cursor: crate::localtime::today(),
             loading: true,
             loading_since: None,
@@ -465,6 +472,7 @@ pub(crate) mod prelude {
     pub use super::filters::*;
     pub use super::form::*;
     pub use super::mode::*;
+    pub use super::target::MutationTarget;
 
     pub use super::App;
 

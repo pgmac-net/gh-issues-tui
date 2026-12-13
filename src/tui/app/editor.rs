@@ -1,4 +1,5 @@
 use super::mode::{CommentFocus, EditorTarget};
+use super::target::MutationTarget;
 
 #[derive(Debug, Default)]
 pub struct InputState {
@@ -417,23 +418,26 @@ pub struct EditorState {
     pub focus: CommentFocus,
     /// What a save writes: a new comment, an edit to one, or the issue body.
     pub target: EditorTarget,
+    /// The issue a save writes to, named when the editor opened (#294).
+    pub issue: Option<MutationTarget>,
 }
 
 impl EditorState {
-    /// Open the editor on `body`, writing to `target` on save.
-    pub fn start(&mut self, body: BodyEditor, target: EditorTarget) {
+    /// Open the editor on `body`, writing `target` on save to `issue`.
+    pub fn start(&mut self, body: BodyEditor, target: EditorTarget, issue: MutationTarget) {
         self.body = body;
         self.focus = CommentFocus::Editor;
         self.target = target;
+        self.issue = Some(issue);
     }
 
     /// Take the composed text and reset to closed, in one step — the caller
     /// then decides what to do with it. Resetting here rather than at each
     /// call site is what stops a half-cleared editor leaking into the next
     /// one.
-    pub fn take(&mut self) -> (String, EditorTarget) {
+    pub fn take(&mut self) -> (String, EditorTarget, Option<MutationTarget>) {
         let text = self.body.text();
-        let target = std::mem::take(self);
-        (text, target.target)
+        let state = std::mem::take(self);
+        (text, state.target, state.issue)
     }
 }

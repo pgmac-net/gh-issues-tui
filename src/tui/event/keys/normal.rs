@@ -384,45 +384,46 @@ pub(crate) fn handle_normal_key(
             app.start_edit_selected_card();
         }
         KeyCode::Char('x') => {
-            if app.selected_issue().is_some() {
+            if let Some(target) = app.selected_target() {
+                app.write_target = Some(target);
                 app.confirm_choice = ConfirmChoice::No;
                 app.mode = Mode::ConfirmState;
             }
         }
         KeyCode::Char('a') => {
-            if let Some(issue) = app.selected_issue() {
-                let current = issue.assignees.join(", ");
+            if let Some(target) = app.selected_target() {
+                let current = app
+                    .selected_issue()
+                    .map(|i| i.assignees.join(", "))
+                    .unwrap_or_default();
+                app.write_target = Some(target);
                 app.input.start(&current);
                 app.mode = Mode::Input(InputKind::Assignees);
             }
         }
         KeyCode::Char('l') => {
-            let target = app
-                .selected_issue()
-                .map(|i| i.id.clone())
-                .zip(app.selected_issue_repo().map(|r| r.repo.clone()));
-            if let Some((issue_id, repo)) = target {
-                app.picker.label_issue = Some(issue_id.clone());
+            if let Some(target) = app.selected_target() {
+                app.picker.label_issue = Some(target.clone());
                 app.status = Some("loading labels…".into());
-                spawn_label_options(client, app.org.clone(), repo, issue_id, tx);
+                spawn_label_options(client, target.org, target.repo, target.id, tx);
             }
         }
         KeyCode::Char('t') => {
-            if let Some(issue) = app.selected_issue() {
-                let title = issue.title.clone();
+            if let Some(target) = app.selected_target() {
+                let title = app
+                    .selected_issue()
+                    .map(|i| i.title.clone())
+                    .unwrap_or_default();
+                app.write_target = Some(target);
                 app.input.start(&title);
                 app.mode = Mode::Input(InputKind::Title);
             }
         }
         KeyCode::Char('p') => {
-            let target = app
-                .selected_issue()
-                .map(|i| i.id.clone())
-                .zip(app.selected_issue_repo().map(|r| r.repo.clone()));
-            if let Some((issue_id, repo)) = target {
-                app.picker.priority_issue = Some(issue_id.clone());
+            if let Some(target) = app.selected_target() {
+                app.picker.priority_issue = Some(target.clone());
                 app.status = Some("loading priorities…".into());
-                spawn_priority_options(client, app.org.clone(), repo, issue_id, tx);
+                spawn_priority_options(client, target.org, target.repo, target.id, tx);
             }
         }
         KeyCode::Char('n') if app.selected_is_status_header() => {
@@ -700,6 +701,187 @@ mod tests {
         assert!(matches!(app.rows[app.selected], Row::Issue { .. }));
         assert_eq!(app.selected_issue().map(|i| i.number), Some(10));
         assert_eq!(app.selected_repo().map(|r| r.repo.as_str()), Some("api"));
+    }
+
+    // ---- #294: a write goes to the issue its popup opened on ----
+
+    /// Two issues in repo `r`: `I_1` (#1) and `I_2` (#2), `I_1` selected.
+    fn two_issue_app() -> App {
+        let mut app = App::new(
+            "org".into(),
+            None,
+            false,
+            false,
+            "{owner}/{repo}#{number}".into(),
+        );
+        app.set_data(vec![crate::provider::types::RepoIssues {
+            repo: "r".into(),
+            repo_url: "u".into(),
+            issues: vec![
+                crate::provider::types::Issue::fixture("I_1", 1),
+                crate::provider::types::Issue::fixture("I_2", 2),
+            ],
+        }]);
+        select(&mut app, "I_1");
+        app
+    }
+
+    fn select(app: &mut App, id: &str) {
+        app.selected = app
+            .rows
+            .iter()
+            .position(|row| match row {
+                Row::Issue {
+                    repo_idx,
+                    issue_idx,
+                    ..
+                } => app.repos[*repo_idx].issues[*issue_idx].id == id,
+                _ => false,
+            })
+            .expect("issue row");
+    }
+
+    /// What a refresh under an open popup does: the selection is now
+    /// another issue.
+    fn selection_moves_to_issue_two(app: &mut App) {
+        select(app, "I_2");
+        assert_eq!(app.selected_issue().unwrap().number, 2);
+    }
+
+    fn named_issue_one(app: &App) {
+        assert_eq!(app.status.as_deref(), Some("working… r#1"), "wrote I_1");
+    }
+
+    #[tokio::test]
+    async fn x_closes_the_issue_it_was_pressed_on() {
+        let mut app = two_issue_app();
+        press(&mut app, key(KeyCode::Char('x')));
+        selection_moves_to_issue_two(&mut app);
+        let (tx, _rx) = mpsc::unbounded_channel::<AppEvent>();
+        super::super::confirm::handle_confirm_key(
+            &mut app,
+            key(KeyCode::Char('y')),
+            &test_client(),
+            &tx,
+        );
+        named_issue_one(&app);
+        assert!(app.write_target.is_none());
+    }
+
+    #[tokio::test]
+    async fn t_retitles_the_issue_it_was_pressed_on() {
+        let mut app = two_issue_app();
+        press(&mut app, key(KeyCode::Char('t')));
+        selection_moves_to_issue_two(&mut app);
+        let (tx, _rx) = mpsc::unbounded_channel::<AppEvent>();
+        super::super::input::handle_input_key(
+            &mut app,
+            key(KeyCode::Enter),
+            InputKind::Title,
+            &test_client(),
+            &tx,
+        );
+        named_issue_one(&app);
+    }
+
+    #[tokio::test]
+    async fn a_reassigns_the_issue_it_was_pressed_on() {
+        let mut app = two_issue_app();
+        press(&mut app, key(KeyCode::Char('a')));
+        selection_moves_to_issue_two(&mut app);
+        let (tx, _rx) = mpsc::unbounded_channel::<AppEvent>();
+        super::super::input::handle_input_key(
+            &mut app,
+            key(KeyCode::Enter),
+            InputKind::Assignees,
+            &test_client(),
+            &tx,
+        );
+        named_issue_one(&app);
+    }
+
+    #[tokio::test]
+    async fn a_new_comment_goes_to_the_issue_it_was_started_on() {
+        let mut app = two_issue_app();
+        assert!(app.start_comment_editor().is_some() || app.detail.open);
+        app.editor.body = BodyEditor::from_text("hello");
+        selection_moves_to_issue_two(&mut app);
+        let (tx, _rx) = mpsc::unbounded_channel::<AppEvent>();
+        super::super::detail::submit_comment(&mut app, &test_client(), &tx);
+        named_issue_one(&app);
+    }
+
+    #[tokio::test]
+    async fn an_edited_description_goes_to_the_issue_it_was_opened_on() {
+        let mut app = two_issue_app();
+        app.detail.open = true;
+        app.detail.sel = crate::tui::app::DetailSel::Body;
+        press(&mut app, key(KeyCode::Char('e')));
+        assert_eq!(app.mode, Mode::CommentEditor);
+        selection_moves_to_issue_two(&mut app);
+        let (tx, _rx) = mpsc::unbounded_channel::<AppEvent>();
+        super::super::detail::submit_comment(&mut app, &test_client(), &tx);
+        named_issue_one(&app);
+    }
+
+    #[tokio::test]
+    async fn l_sets_the_labels_of_the_issue_it_was_pressed_on() {
+        let mut app = two_issue_app();
+        press(&mut app, key(KeyCode::Char('l')));
+        app.picker.start(vec!["bug".into()], 0);
+        app.picker.multi_selected = [0].into_iter().collect();
+        app.mode = Mode::LabelsSet;
+        selection_moves_to_issue_two(&mut app);
+        let (tx, _rx) = mpsc::unbounded_channel::<AppEvent>();
+        super::super::detail::handle_labels_set_key(
+            &mut app,
+            key(KeyCode::Enter),
+            &test_client(),
+            &tx,
+        );
+        named_issue_one(&app);
+    }
+
+    #[tokio::test]
+    async fn p_sets_the_priority_of_the_issue_it_was_pressed_on() {
+        let mut app = two_issue_app();
+        press(&mut app, key(KeyCode::Char('p')));
+        app.picker
+            .start(vec!["\u{2014}".into(), "priority:high".into()], 1);
+        app.mode = Mode::PrioritySet;
+        selection_moves_to_issue_two(&mut app);
+        let (tx, _rx) = mpsc::unbounded_channel::<AppEvent>();
+        super::super::detail::handle_priority_set_key(
+            &mut app,
+            key(KeyCode::Enter),
+            &test_client(),
+            &tx,
+        );
+        named_issue_one(&app);
+    }
+
+    #[tokio::test]
+    async fn m_moves_the_issue_it_was_pressed_on() {
+        let mut app = two_issue_app();
+        app.org_repo_names = Some(vec!["r".into(), "other".into()]);
+        press(&mut app, key(KeyCode::Char('m')));
+        assert_eq!(app.mode, Mode::MovePicker);
+        selection_moves_to_issue_two(&mut app);
+        super::super::move_issue::handle_move_picker_key(&mut app, key(KeyCode::Enter));
+        assert_eq!(app.mode, Mode::ConfirmMove);
+        let pending = app.pending_move.clone().expect("pending move");
+        assert_eq!(pending.issue.id, "I_1");
+        assert_eq!(pending.issue.label(), "r#1");
+    }
+
+    /// A priority that has to ask first records the issue in the pending
+    /// confirm, not in the selection.
+    #[test]
+    fn selected_target_names_the_issue_row_not_a_header() {
+        let mut app = two_issue_app();
+        assert_eq!(app.selected_target().unwrap().label(), "r#1");
+        app.selected = 0; // the repo header
+        assert!(app.selected_target().is_none());
     }
 
     /// #288: `v` switches the list between repo and Status groups.
