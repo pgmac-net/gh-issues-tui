@@ -1151,11 +1151,11 @@ pub(crate) mod prelude {
     pub use crate::tui::app::outside::{SubIssueBatch, SubIssueScope};
     pub use crate::tui::app::{
         App, BodyEditor, CommentFocus, ConfirmChoice, DetailGeometry, EditorState, EditorTarget,
-        FetchTarget, Focus, HarnessConfirm, ISSUE_FORM_CANCEL_ROW, ISSUE_FORM_CREATE_ROW,
-        ISSUE_FORM_LABEL_WIDTH, InputKind, InputState, IssueForm, LaunchAction, Loaded, Mode,
-        MutationTarget, PendingMove, PendingPriority, ProjectWork, RefreshTarget, RepoFetch,
-        RunsFetch, RunsWork, SessionId, TreeRight, issue_form_width, options_are_convention,
-        priority_label_set, ranked_label_set,
+        FetchTarget, FieldKind, FilterField, Focus, HarnessConfirm, ISSUE_FORM_CANCEL_ROW,
+        ISSUE_FORM_CREATE_ROW, ISSUE_FORM_LABEL_WIDTH, InputKind, InputState, IssueForm,
+        LaunchAction, Loaded, Mode, MutationTarget, PendingMove, PendingPriority, ProjectWork,
+        RefreshTarget, RepoFetch, RunsFetch, RunsWork, SessionId, TreeRight, issue_form_width,
+        options_are_convention, priority_label_set, ranked_label_set,
     };
     pub use crate::tui::harness::{HarnessRegistry, HarnessSettings};
     pub use crate::tui::{layout, ui};

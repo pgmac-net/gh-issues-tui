@@ -156,14 +156,24 @@ impl App {
     /// Options come from the session vocabulary, not the loaded issues
     /// (#230): with filters pushed down, the loaded issues are only the ones
     /// already matching, so they would offer nothing new to switch to.
-    pub fn compute_select_options(&self, idx: usize) -> Vec<String> {
-        let mut opts: Vec<String> = match idx {
-            1 => self.known_repos(),
-            2 => self.vocab.assignees.iter().cloned().collect(),
-            3 => self.vocab.authors.iter().cloned().collect(),
+    pub fn compute_select_options(&self, field: FilterField) -> Vec<String> {
+        let mut opts: Vec<String> = match field {
+            FilterField::Repo => self.known_repos(),
+            FilterField::Assignee => self.vocab.assignees.iter().cloned().collect(),
+            FilterField::Author => self.vocab.authors.iter().cloned().collect(),
             // Already starts with its own "—" row.
-            PROJECT_FIELD => return self.project_options(),
-            _ => vec![],
+            FilterField::Project => return self.project_options(),
+            FilterField::Text
+            | FilterField::Priority
+            | FilterField::Status
+            | FilterField::ProjectStatus
+            | FilterField::CreatedAfter
+            | FilterField::CreatedBefore
+            | FilterField::UpdatedAfter
+            | FilterField::UpdatedBefore
+            | FilterField::ClosedAfter
+            | FilterField::ClosedBefore
+            | FilterField::HideEmpty => vec![],
         };
         opts.insert(0, "\u{2014}".to_string());
         opts
@@ -174,11 +184,23 @@ impl App {
     /// ordered low → urgent with unknown values last (like the set-priority
     /// picker) and include labels whose rank was inferred (#164); status
     /// values stay alphabetical.
-    pub fn compute_multi_options(&self, idx: usize) -> Vec<String> {
-        match idx {
-            4 => self.priority_filter_options(),
-            5 => self.label_values("status"),
-            _ => vec![],
+    pub fn compute_multi_options(&self, field: FilterField) -> Vec<String> {
+        match field {
+            FilterField::Priority => self.priority_filter_options(),
+            FilterField::Status => self.label_values("status"),
+            FilterField::ProjectStatus => self.project_status_options(),
+            FilterField::Text
+            | FilterField::Repo
+            | FilterField::Assignee
+            | FilterField::Author
+            | FilterField::CreatedAfter
+            | FilterField::CreatedBefore
+            | FilterField::UpdatedAfter
+            | FilterField::UpdatedBefore
+            | FilterField::ClosedAfter
+            | FilterField::ClosedBefore
+            | FilterField::Project
+            | FilterField::HideEmpty => vec![],
         }
     }
 
@@ -261,27 +283,10 @@ impl App {
         v
     }
 
-    /// Returns `true` when the field at `idx` should show a single-select
-    /// list instead of a free-text input.
-    pub fn is_select_field(idx: usize) -> bool {
-        matches!(idx, 1..=3 | PROJECT_FIELD)
-    }
-
-    /// Returns `true` when the field at `idx` should show a multi-select
-    /// list (priority, status — several values OR together).
-    pub fn is_multi_select_field(idx: usize) -> bool {
-        matches!(idx, 4 | 5)
-    }
-
     /// Prepares the calendar cursor from the current filter value or today.
-    pub fn calendar_init(&mut self, idx: usize) {
-        let current = self.current_filter_value(idx);
+    pub fn calendar_init(&mut self, field: FilterField) {
+        let current = self.current_filter_value(field);
         self.calendar_cursor = parse_date(&current).unwrap_or_else(crate::localtime::today);
-    }
-
-    /// Returns `true` when the field at `idx` uses the calendar date picker.
-    pub fn is_calendar_field(idx: usize) -> bool {
-        matches!(idx, 6..=11)
     }
 }
 

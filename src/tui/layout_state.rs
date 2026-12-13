@@ -51,6 +51,8 @@ pub struct SavedFilters {
     /// The project filter's project (#286); its items are refetched, or
     /// drawn from the snapshot, never saved here.
     pub project: Option<crate::provider::types::ProjectRef>,
+    /// The project's Status sub-filter (#290), restored with its project.
+    pub project_statuses: Vec<String>,
 }
 
 /// Everything a resumed session needs to look like the one that was left.

@@ -104,10 +104,6 @@ impl HelpState {
     }
 }
 
-/// Filter-editor rows that have a help page of their own.
-const TEXT_FIELD: usize = 0;
-const PRIORITY_FIELD: usize = 4;
-
 impl App {
     /// The page that best explains where the user is (#184).
     ///
@@ -126,10 +122,13 @@ impl App {
                 }
             }
             Mode::Input(InputKind::Search) => HelpTopic::Search,
-            Mode::Input(InputKind::FilterField(TEXT_FIELD)) => HelpTopic::Search,
-            Mode::FilterMenu if self.filter_menu_idx == TEXT_FIELD => HelpTopic::Search,
-            Mode::FilterMenu if self.filter_menu_idx == PRIORITY_FIELD => HelpTopic::Priority,
-            Mode::SelectFieldMulti(PRIORITY_FIELD) => HelpTopic::Priority,
+            // Filter-editor rows that have a help page of their own.
+            Mode::Input(InputKind::FilterField(FilterField::Text)) => HelpTopic::Search,
+            Mode::FilterMenu if self.filter_menu_field == FilterField::Text => HelpTopic::Search,
+            Mode::FilterMenu if self.filter_menu_field == FilterField::Priority => {
+                HelpTopic::Priority
+            }
+            Mode::SelectFieldMulti(FilterField::Priority) => HelpTopic::Priority,
             Mode::PrioritySet | Mode::ConfirmPriority => HelpTopic::Priority,
             _ => HelpTopic::Keys,
         }
@@ -285,8 +284,8 @@ mod tests {
 
     #[test]
     fn the_filter_rows_the_context_table_names_are_the_right_ones() {
-        assert_eq!(FILTER_FIELDS[TEXT_FIELD], "text");
-        assert_eq!(FILTER_FIELDS[PRIORITY_FIELD], "priority");
+        assert_eq!(FilterField::Text.label(), "text");
+        assert_eq!(FilterField::Priority.label(), "priority");
     }
 
     #[test]

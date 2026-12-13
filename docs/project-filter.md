@@ -1,6 +1,6 @@
 # Project filter and project Status (#286)
 
-The filter editor gains a `project` row: pick one of the org's open GitHub Projects (ProjectV2) and the list shows only the issues that project holds, each with its project Status. This is v1 of the "Project view" ticket; a board view ([project-board.md](project-board.md), #288), project PRs and workflows ([project-prs.md](project-prs.md), #289), a Status sub-filter and Linear projects are follow-ups. Terms: *project*, *project item*, *project status*, *project filter* in [CONTEXT.md](../CONTEXT.md). User-facing summary: README → Projects.
+The filter editor gains a `project` row: pick one of the org's open GitHub Projects (ProjectV2) and the list shows only the issues that project holds, each with its project Status. This is v1 of the "Project view" ticket; a board view ([project-board.md](project-board.md), #288), project PRs and workflows ([project-prs.md](project-prs.md), #289), a Status sub-filter ([project-status-filter.md](project-status-filter.md), #290) and Linear projects are follow-ups. Terms: *project*, *project item*, *project status*, *project filter* in [CONTEXT.md](../CONTEXT.md). User-facing summary: README → Projects.
 
 ## Problem
 
@@ -24,7 +24,7 @@ An org's projects span repos: `pgmac-net` project #1 holds 339 issues and 4 PRs 
 - **GitHub** (`src/github/projects.rs`): `PROJECTS_QUERY` and `PROJECT_ITEMS_QUERY`, both through `repositoryOwner { ... on ProjectV2Owner }`, which covers orgs and users. Items that are not issues (PRs, drafts, items the token cannot see) are counted in `other`. `the_issue_list_queries_never_name_a_project` keeps every issue-list query free of project fields.
 - **App** (`src/tui/app/projects.rs`): `Filters.project: Option<ProjectFilter>` carries the project and, behind an `Arc`, its items, so `Filters::matches` can check membership. Until the items land it admits nothing. `ProjectState` on `App` holds the capability, the lazily fetched list, the picker waiting on it and the one fetch in flight. `project_work()` says what to fetch now; `project_refresh()` what to refetch with the list.
 - **Event loop**: `spawn_project_work` runs after every key and event, like `refetch_if_widened`, because key handlers have no client. `spawn_project_refresh` runs inside `begin` and `spawn_fetch`. `AppEvent::ProjectList` and `AppEvent::ProjectItems` carry the org, and the items event also carries the project number, so a stale answer is dropped.
-- **Filter menu**: `PROJECT_FIELD = 12`, just above `hide empty repos`, so every earlier index is unchanged. `filter_menu_rows` and `filter_menu_step` skip it when projects are unsupported, and the popup draws the same rows.
+- **Filter menu**: `PROJECT_FIELD = 12`, just above `hide empty repos`, so every earlier index is unchanged (since #290 the rows are the `FilterField` enum, and `FilterField::Project` is this row). `filter_menu_rows` and `filter_menu_step` skip it when projects are unsupported, and the popup draws the same rows.
 - **UI**: `issue_item` takes the Status. `body_lines`, `body_lines_links` and `body_content_height` take the project line, so the scroll clamp counts it where it is drawn.
 - **Persistence**: `SavedFilters.project` (`serde(default)`) and `Snapshot.project: Option<SavedProject>` (`serde(default)`). Neither format's version changes; older files read as "no project".
 

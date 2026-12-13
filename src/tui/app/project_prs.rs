@@ -35,6 +35,15 @@ impl App {
         if !state_ok || !self.filters.repo_matches(&pr.pr.repo, repo_exact) {
             return false;
         }
+        // A PR has a project Status too (#290).
+        if !self
+            .filters
+            .project
+            .as_ref()
+            .is_some_and(|p| p.status_ok(pr.status.as_deref()))
+        {
+            return false;
+        }
         let text = self.filters.text.to_lowercase();
         text.is_empty()
             || pr.title.to_lowercase().contains(&text)
