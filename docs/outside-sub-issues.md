@@ -25,7 +25,7 @@ A parent's sub-issues that the app hasn't loaded are fetched for it and drawn di
 - `sub_issue_batch(scope)` runs after `Data` (all), `RepoRefreshed` (that repo) and `IssueRefreshed` (that issue). It also drops entries of parents in scope that are no longer short, and prunes entries no loaded issue leads to.
 - `apply_sub_issues` drops an answer older than one already applied for the same parent (generations), replaces the rest, and returns the next level: fetched children that are themselves short.
 - In `rebuild_rows`, outside sub-issues not also loaded are indexed by id, and the ones that pass the filters are anchored on a visible ancestor, like #260's cross-repo children (`Src::Outside`, `ContextRef::Outside`). One sort rank covers loaded and outside issues. An ancestor that is an outside sub-issue is now drawn from it rather than as a stub.
-- Rows index into the store, so every change goes through `outside_changed`: rebuild, `RowKey` reselect, `data_gen` bump for the snapshot.
+- Rows index into the store, so every change goes through `outside_changed`: rebuild (which keeps the selection on its row, #276), `data_gen` bump for the snapshot.
 
 ## Cost
 
