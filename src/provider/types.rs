@@ -93,6 +93,40 @@ pub struct SubIssues {
     pub children: Vec<OutsideIssue>,
 }
 
+/// A project an org (or user) owns (#286): a GitHub ProjectV2. Addressed by
+/// its number, which is stable and short, rather than its node id. Not a Jira
+/// project, which this app treats as a repo.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectRef {
+    pub number: u64,
+    pub title: String,
+}
+
+impl ProjectRef {
+    /// How the project picker and the filter menu name it: the title alone
+    /// can repeat, the number cannot.
+    pub fn label(&self) -> String {
+        format!("{} (#{})", self.title, self.number)
+    }
+}
+
+/// What a project holds, as the project filter needs it (#286): each issue
+/// item's node id with its `Status` value (`None` when unset), and how many
+/// items are something else (pull requests, drafts, items the token cannot
+/// see). Fetched from the project's side, never through the issue query.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectItems {
+    pub issues: std::collections::HashMap<String, Option<String>>,
+    pub other: usize,
+}
+
+impl ProjectItems {
+    /// Every item the project holds, issues or not.
+    pub fn total(&self) -> usize {
+        self.issues.len() + self.other
+    }
+}
+
 /// Sub-issues done and in total, as the backend reports them (#234).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SubIssueProgress {

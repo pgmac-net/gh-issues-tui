@@ -93,6 +93,7 @@ pub(super) fn draw_detail_body(
     let (lines, links) = body_lines_links(
         issue,
         app.selected_readiness(),
+        app.selected_project_line().as_deref(),
         selected,
         inner_w as usize,
         t,
@@ -214,11 +215,12 @@ impl From<bool> for Highlight {
 pub(super) fn body_lines(
     issue: &Issue,
     readiness: Option<&Readiness>,
+    project: Option<&str>,
     selected: impl Into<Highlight>,
     width: usize,
     t: &Theme,
 ) -> Vec<Line<'static>> {
-    body_lines_links(issue, readiness, selected, width, t).0
+    body_lines_links(issue, readiness, project, selected, width, t).0
 }
 
 /// [`body_lines`] plus the URL positions in the description, with each link's
@@ -227,6 +229,7 @@ pub(super) fn body_lines(
 pub(super) fn body_lines_links(
     issue: &Issue,
     readiness: Option<&Readiness>,
+    project: Option<&str>,
     selected: impl Into<Highlight>,
     width: usize,
     t: &Theme,
@@ -289,6 +292,14 @@ pub(super) fn body_lines_links(
         lines.push(Line::from(Span::styled(
             summary,
             Style::default().fg(t.dim),
+        )));
+    }
+    // The project line (#286), only while a project filter is on, so the pane
+    // is otherwise unchanged. Counted by `body_content_height` like the rest.
+    if let Some(p) = project {
+        lines.push(Line::from(Span::styled(
+            p.to_string(),
+            Style::default().fg(t.accent),
         )));
     }
     // Ticket readiness (#160), when a judgement has landed. Absent renders no
@@ -484,9 +495,21 @@ fn verdict_colour(verdict: &Verdict, t: &Theme) -> Color {
 /// this, so a line drawn but not counted here would let the body scroll past its
 /// own end (CLAUDE.md: "both `ui::draw` and `event.rs`'s scroll clamps call
 /// these so the renderer and key handler can't drift").
-pub fn body_content_height(issue: &Issue, readiness: Option<&Readiness>, width: u16) -> u16 {
+pub fn body_content_height(
+    issue: &Issue,
+    readiness: Option<&Readiness>,
+    project: Option<&str>,
+    width: u16,
+) -> u16 {
     paragraph_height(
-        &body_lines(issue, readiness, false, width as usize, &Theme::default()),
+        &body_lines(
+            issue,
+            readiness,
+            project,
+            false,
+            width as usize,
+            &Theme::default(),
+        ),
         width,
     )
 }
@@ -531,12 +554,12 @@ mod tests {
     /// `body_content_height` with no readiness badge — what every test here
     /// predates, and what the pane renders with the feature off.
     fn body_content_height_t(issue: &Issue, width: u16) -> u16 {
-        super::body_content_height(issue, None, width)
+        super::body_content_height(issue, None, None, width)
     }
 
     /// `body_lines` with no readiness badge.
     fn body_lines_t(issue: &Issue, selected: bool, width: usize, t: &Theme) -> Vec<Line<'static>> {
-        super::body_lines(issue, None, selected, width, t)
+        super::body_lines(issue, None, None, selected, width, t)
     }
 
     use super::super::draw;
@@ -1139,10 +1162,25 @@ mod readiness_tests {
     /// body scrolls past its own end. `body_content_height` therefore takes the
     /// readiness the renderer draws.
     #[test]
+    fn the_project_line_is_counted_in_the_measured_height() {
+        let issue = issue(vec![]);
+        let without = body_content_height(&issue, None, None, 80);
+        let line = "project: SRE Harness · status: Backlog";
+        let with = body_content_height(&issue, None, Some(line), 80);
+        assert_eq!(with, without + 1, "one line, counted");
+        let text: String = body_lines(&issue, None, Some(line), false, 80, &Theme::default())
+            .iter()
+            .flat_map(|l| l.spans.iter())
+            .map(|s| s.content.as_ref())
+            .collect();
+        assert!(text.contains(line));
+    }
+
+    #[test]
     fn the_badge_is_counted_in_the_measured_height() {
         let issue = issue(vec![]);
-        let without = body_content_height(&issue, None, 80);
-        let with = body_content_height(&issue, Some(&ready()), 80);
+        let without = body_content_height(&issue, None, None, 80);
+        let with = body_content_height(&issue, Some(&ready()), None, 80);
         assert_eq!(with, without + 1, "one line, counted");
     }
 
@@ -1151,8 +1189,8 @@ mod readiness_tests {
     #[test]
     fn no_judgement_renders_nothing_and_changes_no_geometry() {
         let issue = issue(vec![]);
-        assert_eq!(body_content_height(&issue, None, 80), 4);
-        let lines = body_lines(&issue, None, false, 80, &Theme::default());
+        assert_eq!(body_content_height(&issue, None, None, 80), 4);
+        let lines = body_lines(&issue, None, None, false, 80, &Theme::default());
         let text: String = lines
             .iter()
             .flat_map(|l| l.spans.iter())
@@ -1165,6 +1203,7 @@ mod readiness_tests {
         body_lines(
             &issue(vec![]),
             Some(readiness),
+            None,
             false,
             200,
             &Theme::default(),

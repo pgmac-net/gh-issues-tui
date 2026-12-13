@@ -3,16 +3,11 @@ use super::shared::*;
 use chrono::TimeDelta;
 
 pub(crate) fn handle_filter_menu_key(app: &mut App, key: KeyEvent) {
-    use crate::tui::app::FILTER_FIELDS;
     match key.code {
         KeyCode::Esc | KeyCode::Char('q') => app.mode = Mode::Normal,
-        KeyCode::Char('j') | KeyCode::Down => {
-            app.filter_menu_idx = (app.filter_menu_idx + 1) % FILTER_FIELDS.len();
-        }
-        KeyCode::Char('k') | KeyCode::Up => {
-            app.filter_menu_idx =
-                (app.filter_menu_idx + FILTER_FIELDS.len() - 1) % FILTER_FIELDS.len();
-        }
+        // Steps over rows the provider has no use for (#286).
+        KeyCode::Char('j') | KeyCode::Down => app.filter_menu_step(true),
+        KeyCode::Char('k') | KeyCode::Up => app.filter_menu_step(false),
         KeyCode::Char('c') => {
             app.clear_filters();
             app.rebuild_rows();
@@ -22,6 +17,9 @@ pub(crate) fn handle_filter_menu_key(app: &mut App, key: KeyEvent) {
             let idx = app.filter_menu_idx;
             if idx == crate::tui::app::FILTER_HIDE_EMPTY_IDX {
                 app.toggle_hide_empty();
+            } else if idx == crate::tui::app::PROJECT_FIELD {
+                // The project list may need fetching first (#286).
+                app.open_project_picker();
             } else if App::is_multi_select_field(idx) {
                 let options = app.compute_multi_options(idx);
                 let current = if idx == 4 {

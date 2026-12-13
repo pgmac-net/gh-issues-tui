@@ -13,8 +13,8 @@ use crate::provider::scope::FetchScope;
 use crate::provider::types::{
     CheckContextInfo, CheckRollup, Comment, Created, FormOptions, IdName, Issue, IssueRef,
     IssueState, IssueStub, Label, NewIssueParams, OutsideIssue, PrLookup, PrRef, PrState,
-    PrSummary, RateLimitData, Relations, RepoIssues, RepoLabel, ReviewDecision, ReviewSummary,
-    SubIssueProgress, SubIssues, WorkflowRunInfo,
+    PrSummary, ProjectItems, ProjectRef, RateLimitData, Relations, RepoIssues, RepoLabel,
+    ReviewDecision, ReviewSummary, SubIssueProgress, SubIssues, WorkflowRunInfo,
 };
 use crate::runs::LinkedPr;
 
@@ -1195,7 +1195,7 @@ const REASON_MAX: usize = 60;
 /// following scopes: ['project']"), so that case reads as something to fix;
 /// anything else shows a short form of the error. Only the *required* list is
 /// searched: the same message also lists the scopes the token does have.
-fn scope_reason(err: &ProviderError, scope: &str) -> String {
+pub(super) fn scope_reason(err: &ProviderError, scope: &str) -> String {
     let text = err.to_string();
     if let Some((_, after)) = text.split_once("following scopes: [")
         && let Some((required, _)) = after.split_once(']')
@@ -1947,6 +1947,18 @@ impl crate::provider::IssueProvider for Client {
         self.linked_prs(issue_id, text_refs).await
     }
 
+    fn supports_projects(&self) -> bool {
+        true
+    }
+
+    async fn projects(&self, org: &str) -> Result<Vec<ProjectRef>> {
+        self.projects(org).await
+    }
+
+    async fn project_items(&self, org: &str, number: u64) -> Result<ProjectItems> {
+        self.project_items(org, number).await
+    }
+
     fn supports_move(&self) -> bool {
         true
     }
@@ -2352,6 +2364,24 @@ mod tests {
             "projectsV2 is back in the main query"
         );
         assert!(body.contains("repo_projects"));
+    }
+
+    #[test]
+    fn the_issue_list_queries_never_name_a_project() {
+        // A token without read:project fails any query naming a project field
+        // (#286): the project filter must read projects apart, or that token
+        // would lose the whole list instead of just the filter.
+        for q in [
+            ORG_ISSUES_QUERY,
+            REPO_ISSUES_QUERY,
+            REPO_QUERY,
+            ISSUE_NODE_QUERY,
+            SUB_ISSUES_QUERY,
+            ISSUE_HYDRATE_QUERY,
+        ] {
+            assert!(!q.contains("projectV2"), "{q}");
+            assert!(!q.contains("projectItems"), "{q}");
+        }
     }
 
     #[test]

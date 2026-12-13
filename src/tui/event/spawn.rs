@@ -12,6 +12,7 @@ pub(crate) fn spawn_fetch(client: &Provider, app: &mut App, tx: &mpsc::Unbounded
         repo: None,
     });
     send_org_fetch(client, app.org.clone(), scope, tx);
+    spawn_project_refresh(client, app, tx);
 }
 
 /// Refetch the filtered scope (#229, #230): the one repo an exact repo filter
@@ -52,6 +53,60 @@ fn begin(client: &Provider, app: &mut App, target: Loaded, tx: &mpsc::UnboundedS
         None => send_org_fetch(client, org, target.scope, tx),
         Some(repo) => send_repo_fetch(client, org, repo, target.scope, tx),
     }
+    // The project's items go stale with the list, so they refresh with it
+    // (#286): startup, `Ctrl+R`, auto-widen and auto-refresh all pass here.
+    spawn_project_refresh(client, app, tx);
+}
+
+/// Refetch the filtered project's items alongside a list fetch (#286).
+fn spawn_project_refresh(client: &Provider, app: &mut App, tx: &mpsc::UnboundedSender<AppEvent>) {
+    if let Some(number) = app.project_refresh() {
+        send_project_items(client, app.org.clone(), number, tx);
+    }
+}
+
+/// Whatever the project filter is waiting on (#286): the project list for a
+/// picker, or the items of a project just chosen. Called after every key and
+/// event, like [`refetch_if_widened`].
+pub(crate) fn spawn_project_work(
+    client: &Provider,
+    app: &mut App,
+    tx: &mpsc::UnboundedSender<AppEvent>,
+) {
+    for work in app.project_work() {
+        let org = app.org.clone();
+        match work {
+            ProjectWork::List => {
+                let key = org.clone();
+                spawn_call(
+                    client,
+                    tx,
+                    move |c| async move { c.projects(&key).await },
+                    move |result| AppEvent::ProjectList { org, result },
+                );
+            }
+            ProjectWork::Items(number) => send_project_items(client, org, number, tx),
+        }
+    }
+}
+
+fn send_project_items(
+    client: &Provider,
+    org: String,
+    number: u64,
+    tx: &mpsc::UnboundedSender<AppEvent>,
+) {
+    let key = org.clone();
+    spawn_call(
+        client,
+        tx,
+        move |c| async move { c.project_items(&key, number).await },
+        move |result| AppEvent::ProjectItems {
+            org,
+            number,
+            result,
+        },
+    );
 }
 
 /// Refetch one repo's issues (#229) for `r` on its header, at the *loaded*

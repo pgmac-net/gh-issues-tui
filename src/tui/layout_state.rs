@@ -44,6 +44,9 @@ pub struct SavedFilters {
     pub closed_after: Option<NaiveDate>,
     pub closed_before: Option<NaiveDate>,
     pub hide_empty: bool,
+    /// The project filter's project (#286); its items are refetched, or
+    /// drawn from the snapshot, never saved here.
+    pub project: Option<crate::provider::types::ProjectRef>,
 }
 
 /// Everything a resumed session needs to look like the one that was left.

@@ -32,8 +32,9 @@ use crate::tui::app::outside::SubIssueScope;
 use keys::{HarnessCtx, handle_key};
 use spawn::{
     AfterMutation, refetch_if_widened, spawn_comments, spawn_fetch, spawn_filtered_fetch,
-    spawn_label_ranks, spawn_org_refresh, spawn_priority_ranks, spawn_readiness, spawn_repo_runs,
-    spawn_runs, spawn_semantic_search, spawn_sub_issue_batch, spawn_sub_issues,
+    spawn_label_ranks, spawn_org_refresh, spawn_priority_ranks, spawn_project_work,
+    spawn_readiness, spawn_repo_runs, spawn_runs, spawn_semantic_search, spawn_sub_issue_batch,
+    spawn_sub_issues,
 };
 
 pub enum AppEvent {
@@ -60,6 +61,18 @@ pub enum AppEvent {
     RepoNames {
         org: String,
         result: Result<Vec<String>, String>,
+    },
+    /// The org's open projects, fetched for the project filter's picker
+    /// (#286).
+    ProjectList {
+        org: String,
+        result: Result<Vec<crate::provider::types::ProjectRef>, String>,
+    },
+    /// What project `number` holds, for the project filter (#286).
+    ProjectItems {
+        org: String,
+        number: u64,
+        result: Result<crate::provider::types::ProjectItems, String>,
     },
     Comments {
         issue_id: String,
@@ -290,6 +303,8 @@ async fn event_loop(
     app.config_warning = (!warnings.is_empty()).then(|| warnings.join("; "));
     app.typesafe = typesafe.status;
     app.runs.supported = client.ci().is_some();
+    // Before the layout resumes, so a saved project filter is kept (#286).
+    app.projects.supported = client.supports_projects();
     if let Some(ci) = client.ci() {
         app.repo_runs.capabilities = ci.capabilities();
     }
@@ -401,6 +416,8 @@ async fn event_loop(
                         // else fetches once (#230).
                         cache_io.widen_from_snapshot(&mut app);
                         refetch_if_widened(&client, &mut app, &tx);
+                        // A project chosen, or its picker asked for (#286).
+                        spawn_project_work(&client, &mut app, &tx);
                     }
                     // Children need the new size too, or their own TUI keeps
                     // drawing to the old one.
@@ -429,6 +446,7 @@ async fn event_loop(
                 // A widen held back by a fetch in flight goes out once it lands.
                 cache_io.widen_from_snapshot(&mut app);
                 refetch_if_widened(&client, &mut app, &tx);
+                spawn_project_work(&client, &mut app, &tx);
             }
             _ = refresh.tick(), if refresh_enabled => {
                 if app.should_auto_refresh() {
@@ -810,6 +828,14 @@ pub(crate) fn handle_app_event(
                 open_move_targets(app);
             }
         }
+        AppEvent::ProjectList { org, result } => app.apply_project_list(&org, result),
+        AppEvent::ProjectItems {
+            org,
+            number,
+            result,
+        } => nav(app, client, tx, |app| {
+            app.apply_project_items(&org, number, result);
+        }),
         AppEvent::Comments { issue_id, result } => {
             let is_selected = app.selected_issue().map(|i| i.id.clone()) == Some(issue_id.clone());
             match result {
@@ -1102,8 +1128,9 @@ pub(crate) mod prelude {
         App, BodyEditor, CommentFocus, ConfirmChoice, DetailGeometry, EditorState, EditorTarget,
         FetchTarget, Focus, HarnessConfirm, ISSUE_FORM_CANCEL_ROW, ISSUE_FORM_CREATE_ROW,
         ISSUE_FORM_LABEL_WIDTH, InputKind, InputState, IssueForm, LaunchAction, Loaded, Mode,
-        PendingMove, PendingPriority, RefreshTarget, RepoFetch, RunsFetch, RunsWork, SessionId,
-        TreeRight, issue_form_width, options_are_convention, priority_label_set, ranked_label_set,
+        PendingMove, PendingPriority, ProjectWork, RefreshTarget, RepoFetch, RunsFetch, RunsWork,
+        SessionId, TreeRight, issue_form_width, options_are_convention, priority_label_set,
+        ranked_label_set,
     };
     pub use crate::tui::harness::{HarnessRegistry, HarnessSettings};
     pub use crate::tui::{layout, ui};

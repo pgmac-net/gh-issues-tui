@@ -36,7 +36,12 @@ pub(super) fn draw_list(f: &mut Frame, app: &App, t: &Theme, area: Rect) {
                 branch,
             } => {
                 let issue = &app.repos[*repo_idx].issues[*issue_idx];
-                issue_item(issue, &tree_lead(app, &issue.id, *depth, *branch), t)
+                issue_item(
+                    issue,
+                    &tree_lead(app, &issue.id, *depth, *branch),
+                    app.project_status(&issue.id),
+                    t,
+                )
             }
             Row::Context {
                 repo_idx,
@@ -94,7 +99,14 @@ fn progress_span(issue: &Issue, style: Style) -> Option<Span<'static>> {
         .map(|p| Span::styled(format!("  {}/{}", p.completed, p.total), style))
 }
 
-pub(super) fn issue_item(issue: &Issue, lead: &str, t: &Theme) -> ListItem<'static> {
+/// One issue row. `status` is its project Status (#286), drawn as a badge
+/// after the number while a project filter is on.
+pub(super) fn issue_item(
+    issue: &Issue,
+    lead: &str,
+    status: Option<&str>,
+    t: &Theme,
+) -> ListItem<'static> {
     let state_span = match issue.state {
         crate::provider::types::IssueState::Open => Span::styled("●", Style::default().fg(t.open)),
         crate::provider::types::IssueState::Closed => {
@@ -105,8 +117,14 @@ pub(super) fn issue_item(issue: &Issue, lead: &str, t: &Theme) -> ListItem<'stat
         Span::raw(lead.to_string()),
         state_span,
         Span::styled(format!(" #{:<5}", issue.number), Style::default().fg(t.dim)),
-        Span::styled(issue.title.clone(), title_style(issue, t)),
     ];
+    if let Some(s) = status {
+        spans.push(Span::styled(
+            format!("[{s}] "),
+            Style::default().fg(t.accent).add_modifier(Modifier::BOLD),
+        ));
+    }
+    spans.push(Span::styled(issue.title.clone(), title_style(issue, t)));
     spans.extend(progress_span(issue, Style::default().fg(t.dim)));
     if !issue.assignees.is_empty() {
         spans.push(Span::styled(
@@ -277,6 +295,14 @@ pub(super) fn draw_info_bar(f: &mut Frame, app: &App, t: &Theme, area: Rect) {
         spans.push(Span::styled(
             "  [filters active — F to edit, F→c to clear]",
             Style::default().fg(t.warning),
+        ));
+    }
+    // Which project the list is narrowed to, and how much of it the list
+    // holds (#286), so items outside the loaded list never vanish silently.
+    if let Some(p) = app.project_indicator() {
+        spans.push(Span::styled(
+            format!("  {p}"),
+            Style::default().fg(t.accent),
         ));
     }
     // Semantic search (#184): nothing on screen said it was on, or working, or

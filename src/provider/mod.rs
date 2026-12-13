@@ -12,7 +12,7 @@ use error::{ProviderError, Result};
 use scope::FetchScope;
 use types::{
     Comment, Created, FormOptions, Issue, IssueState, NewIssueParams, PrLookup, PrRef,
-    RateLimitData, RepoIssues, RepoLabel, SubIssues,
+    ProjectItems, ProjectRef, RateLimitData, RepoIssues, RepoLabel, SubIssues,
 };
 
 use crate::ci::CiProvider;
@@ -162,6 +162,24 @@ pub trait IssueProvider: Send + Sync {
     /// question, so it stays here rather than on [`CiProvider`].
     async fn linked_prs(&self, _issue_id: &str, _text_refs: &[PrRef]) -> Result<Vec<LinkedPr>> {
         Err(ProviderError::Unsupported("workflow runs"))
+    }
+
+    /// Capability probe for the project filter (#286). The filter menu hides
+    /// its project row when this is `false`.
+    fn supports_projects(&self) -> bool {
+        false
+    }
+
+    /// The open projects `org` owns, for the project filter's picker (#286).
+    async fn projects(&self, _org: &str) -> Result<Vec<ProjectRef>> {
+        Err(ProviderError::Unsupported("projects"))
+    }
+
+    /// Everything project `number` of `org` holds (#286): its issues with
+    /// their Status, and a count of the rest. Fetched apart from the issue
+    /// list, so a token that cannot read projects loses only this.
+    async fn project_items(&self, _org: &str, _number: u64) -> Result<ProjectItems> {
+        Err(ProviderError::Unsupported("projects"))
     }
 }
 

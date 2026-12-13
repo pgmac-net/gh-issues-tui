@@ -183,12 +183,14 @@ pub(super) fn draw_harness_confirm_popup(
 }
 
 pub(super) fn draw_filter_menu(f: &mut Frame, app: &App, t: &Theme) {
-    let area = centered(f.area(), 60, FILTER_FIELDS.len() as u16 + 4);
+    // The project row only where the provider can read projects (#286).
+    let rows = app.filter_menu_rows();
+    let area = centered(f.area(), 60, rows.len() as u16 + 4);
     f.render_widget(Clear, area);
-    let items: Vec<ListItem> = FILTER_FIELDS
-        .iter()
-        .enumerate()
-        .map(|(i, name)| {
+    let items: Vec<ListItem> = rows
+        .into_iter()
+        .map(|i| {
+            let name = FILTER_FIELDS[i];
             let value = app.current_filter_value(i);
             let style = if i == app.filter_menu_idx {
                 Style::default().bg(t.selected_bg)

@@ -68,6 +68,7 @@ impl App {
                 closed_after: f.closed_after,
                 closed_before: f.closed_before,
                 hide_empty: f.hide_empty,
+                project: f.project.as_ref().map(|p| p.project.clone()),
             },
             state_filter: self.state_filter.label().to_string(),
             sort_key: self.sort_key.label().to_string(),
@@ -119,6 +120,13 @@ impl App {
         f.closed_after = s.closed_after;
         f.closed_before = s.closed_before;
         f.hide_empty = s.hide_empty;
+        // Its items arrive with the first fetch, or from the snapshot (#286).
+        // A provider that cannot read projects has no project row to clear it.
+        f.project = s
+            .project
+            .clone()
+            .filter(|_| self.projects.supported)
+            .map(super::projects::ProjectFilter::new);
         self.state_filter = StateFilter::from_label(&l.state_filter).unwrap_or(StateFilter::Open);
         self.sort_key = SortKey::from_label(&l.sort_key).unwrap_or(SortKey::Updated);
         self.sort_desc = l.sort_desc;

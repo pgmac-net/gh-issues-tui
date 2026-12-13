@@ -23,6 +23,7 @@ impl App {
                     9 => self.filters.updated_before = parse_date(&v),
                     10 => self.filters.closed_after = parse_date(&v),
                     11 => self.filters.closed_before = parse_date(&v),
+                    PROJECT_FIELD => self.set_project_filter(&v),
                     // "hide empty repos" toggles in place, never via input.
                     _ => {}
                 }
@@ -60,6 +61,12 @@ impl App {
             9 => d(self.filters.updated_before),
             10 => d(self.filters.closed_after),
             11 => d(self.filters.closed_before),
+            PROJECT_FIELD => self
+                .filters
+                .project
+                .as_ref()
+                .map(|p| p.project.label())
+                .unwrap_or_default(),
             _ => if self.filters.hide_empty { "yes" } else { "no" }.to_string(),
         }
     }
