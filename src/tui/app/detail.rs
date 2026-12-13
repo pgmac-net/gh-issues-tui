@@ -14,6 +14,10 @@ pub struct DetailState {
     pub comments: Option<Vec<Comment>>,
     pub body_scroll: u16,
     pub comments_scroll: u16,
+    /// The issue the pane last followed (#276): `nav()` and the event loop's
+    /// once-per-pass `detail_follow` compare against it, so the pane follows
+    /// a selection a rebuild moved, once per change of issue.
+    pub shown: Option<String>,
 }
 
 impl DetailState {

@@ -1481,3 +1481,41 @@ Picked up with the `pickup-ticket` skill: read the ticket and the runs code (ADR
 - `cargo test`: 1337 pass (55 new). clippy `-D warnings` and fmt clean.
 - Driven live in tmux against `pgmac-net/gh-issues-tui` with isolated state and cache dirs: `R` on the header → `100 of 719`; unfolding a run read its jobs; `v` regrouped; `L` → `200 of 719`; status `failure` pushed down → `5 of 5` across the whole history; clear all; `/renovate` → 2 runs; caption `Update Rust crate unicode-width to v0.2.3 — renovate[bot]`; quit and restart came back into the view with `workflow` grouping; `run_jobs.json` written; moving to an issue row gave the issue detail back.
 - **Not driven live:** a poll on an active run (none was running) and `o` on a group (it opens a browser). Both are covered by unit tests.
+
+# Development log — selection across rebuilds (2026-12-14)
+
+Work driven by [pgmac-net/gh-issues-tui#276](https://github.com/pgmac-net/gh-issues-tui/issues/276), branch `276-selection-follows-issue`, PR [#302](https://github.com/pgmac-net/gh-issues-tui/pull/302). Decisions: [ADR 0016](adr/0016-the-selection-follows-the-chosen-row-through-every-rebuild.md). Detail: [selection.md](selection.md).
+
+## What shipped
+
+After a filter change (worst with `/`), the cursor used to land on a different issue: `rebuild_rows` kept only the row index. Now every rebuild puts it back on the **chosen row**, the row the user last moved to. While that row is hidden, the cursor sits on a **stand-in** beside it, and returns once the chosen row shows again. The open detail pane follows a cursor that a rebuild moved.
+
+## Process
+
+Picked up with the `pickup-ticket` skill: traced the ~60 `rebuild_rows` callers and found which put the selection back and which didn't. Grilled four questions, recorded **Chosen row** and **Stand-in** in `CONTEXT.md` ("anchor" was already #260's), posted the plan, and implemented after approval on Opus (rated COMPLEX). Two commits, code then docs.
+
+## Decisions (from grilling)
+
+1. **Hidden selection → nearest surviving neighbour**: below in its group, else above, else the group header, else the nearest group.
+2. **Sticky chosen row**: return to it when it shows again. A move while it is hidden replaces it, which was the user's addition.
+3. **Every rebuild**, not only filters, handled inside `rebuild_rows` so no caller can forget.
+4. **Detail pane follows through a once-per-pass loop check**, firing only on a change of issue.
+
+## Deviations from the plan
+
+- **Move detection is two-sided.** The plan relied on "the cursor is no longer on the stand-in" alone. That misses ↓↑ back onto the stand-in, and a collapse, whose header is also the stand-in rule's answer (expanding would have carried the cursor back into the group). So deliberate placements also call `SelectionState::moved()`: `select_row`, `reselect`, header moves, every collapse. `g`/`G` and `#` now go through `select_row`.
+- **Old rows are read from a key snapshot** taken when they were built (`SelectionState.keys`). Callers replace `repos` before rebuilding, so the old rows' indices are stale by then.
+- **A stand-in already in place stays put** while it is still shown. A test caught a refetch recomputing it from the stand-in's own neighbours.
+- **The same issue drawn elsewhere** (its home row, or a dim row) is tried before the neighbours.
+- `replace_repo`'s separate header restore is gone; a header is a key like any row.
+- No new test for the cross-repo dim row: the #260 tests already pin it, and they pass.
+
+## Verification
+
+- `cargo test`: 1435 pass (18 new). clippy `-D warnings` and fmt clean.
+- Driven live in tmux against `pgmac-net` (433 issues). Cursor on `nagios-android#111`:
+  - `/Notifications` (still matches): the cursor stays on #111 as the list drops to 18.
+  - `/emoji` (hides it): the stand-in is #93, and the pane follows.
+  - Cleared: back on #111.
+  - `/emoji`, then `k` to the header, then cleared: stays on the header.
+- **Not driven live:** a semantic-search answer landing (needs the TypeSafe consent and key) and the board view's stand-in. Both are covered by unit tests.

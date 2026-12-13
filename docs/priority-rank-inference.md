@@ -82,7 +82,7 @@ AppEvent::Data lands
              ├─ cache hit  ──► free
              └─ cache miss ──► one Score question per label, batched
   AppEvent::LabelRanks ──► App::apply_label_ranks
-       └─ stamp Label.rank ─► rebuild_rows ─► reselect (follow the issue, not the index)
+       └─ stamp Label.rank ─► rebuild_rows (follows the issue, not the index; #276)
 ```
 
 `App::label_rank` keeps every answer, including "not a priority label", so a refresh —

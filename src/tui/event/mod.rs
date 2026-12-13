@@ -363,6 +363,7 @@ async fn event_loop(
 
         app.sync_loading(std::time::Instant::now());
         app.prune_pins(std::time::Instant::now());
+        detail_follow(&mut app, &client, &tx);
         // Entering, leaving or moving between repo headers (#266): once per
         // pass, so every way the selection or the pane changes is covered.
         app.repo_runs_follow(std::time::Instant::now());
@@ -558,13 +559,37 @@ pub(crate) fn nav(
 ) {
     let prev = app.selected_issue().map(|i| i.id.clone());
     action(app);
-    if !app.detail.open {
-        return;
-    }
     let current = app.selected_issue().map(|i| i.id.clone());
-    if current == prev {
+    app.detail.shown.clone_from(&current);
+    if !app.detail.open || current == prev {
         return;
     }
+    follow_issue(app, client, tx, current);
+}
+
+/// Once per loop pass (#276): the detail pane follows a selection that moved
+/// without a key — a rebuild under a filter change, a search answer, a
+/// refetch — exactly as `nav()` would have. Fires only on a change of issue,
+/// so a failed comment read is never retried in a loop.
+fn detail_follow(app: &mut App, client: &Provider, tx: &mpsc::UnboundedSender<AppEvent>) {
+    let current = app.selected_issue().map(|i| i.id.clone());
+    if current == app.detail.shown {
+        return;
+    }
+    app.detail.shown.clone_from(&current);
+    if app.detail.open {
+        follow_issue(app, client, tx, current);
+    }
+}
+
+/// Point the open detail pane at `current`: scroll to the top, retarget the
+/// runs tab, load the thread.
+fn follow_issue(
+    app: &mut App,
+    client: &Provider,
+    tx: &mpsc::UnboundedSender<AppEvent>,
+    current: Option<String>,
+) {
     app.detail.reset_scroll();
     // Debounced, so walking the list only loads runs where it stops (#222).
     if app.runs_showing() {
@@ -1528,6 +1553,52 @@ mod tests {
         // I_2 has comment_count 0, so load_comments settles it to an empty,
         // loaded thread rather than leaving the stale one in place.
         assert_eq!(app.detail.comments.as_ref().map(Vec::len), Some(0));
+    }
+
+    /// #276: a filter change moves the cursor without a key handler's
+    /// `nav()`, and the loop's `detail_follow` makes the open pane follow —
+    /// once, so a pass that finds nothing new leaves the pane alone.
+    #[test]
+    fn detail_follow_follows_a_cursor_a_filter_moved_once() {
+        let (mut app, _id) = app_with_issue(&[]);
+        app.repos[0].issues.push(Issue {
+            title: "disk".into(),
+            ..Issue::fixture("I_2", 2)
+        });
+        app.rebuild_rows();
+        assert_eq!(app.selected_issue().map(|i| i.id.as_str()), Some("I_1"));
+        app.detail.open = true;
+        app.detail.shown = Some("I_1".into());
+        app.detail.body_scroll = 7;
+        app.detail.comments = Some(vec![stub_comment("stale from I_1")]);
+        let client = test_client();
+        let (tx, _rx) = mpsc::unbounded_channel::<AppEvent>();
+
+        app.apply_filter_input(crate::tui::app::InputKind::Search, "disk");
+        assert_eq!(app.selected_issue().map(|i| i.id.as_str()), Some("I_2"));
+        detail_follow(&mut app, &client, &tx);
+
+        assert_eq!(app.detail.shown.as_deref(), Some("I_2"));
+        assert_eq!(app.detail.body_scroll, 0, "scroll resets for the new issue");
+        assert_eq!(app.detail.comments.as_ref().map(Vec::len), Some(0));
+
+        // Nothing changed since: the next pass must not reset the pane again.
+        app.detail.body_scroll = 4;
+        detail_follow(&mut app, &client, &tx);
+        assert_eq!(app.detail.body_scroll, 4);
+    }
+
+    /// With the pane closed, `detail_follow` only records the issue, so
+    /// opening the pane later does not fire a second follow.
+    #[test]
+    fn detail_follow_with_the_pane_closed_only_records() {
+        let (mut app, _id) = app_with_issue(&[]);
+        let client = test_client();
+        let (tx, _rx) = mpsc::unbounded_channel::<AppEvent>();
+        app.detail.comments = Some(vec![stub_comment("left alone")]);
+        detail_follow(&mut app, &client, &tx);
+        assert_eq!(app.detail.shown.as_deref(), Some("I_1"));
+        assert_eq!(app.detail.comments.as_ref().map(Vec::len), Some(1));
     }
 
     #[test]

@@ -89,7 +89,6 @@ impl App {
     /// Drop the issue with `id` — a refresh found it gone. Returns `false`
     /// when it was not loaded. Callers route through `nav()`.
     pub fn remove_issue(&mut self, id: &str) -> bool {
-        let prev_selected = self.selected_key();
         let mut removed = false;
         for repo in &mut self.repos {
             let before = repo.issues.len();
@@ -102,7 +101,6 @@ impl App {
             self.data_gen += 1;
             self.invalidate_comments(id);
             self.rebuild_rows();
-            self.reselect(prev_selected);
         }
         removed
     }
@@ -114,11 +112,6 @@ impl App {
     /// `set_data` does for the whole org.
     pub fn replace_repo(&mut self, name: &str, incoming: Option<RepoIssues>) {
         self.data_gen += 1;
-        let prev_selected = self.selected_key();
-        let prev_header = match self.rows.get(self.selected) {
-            Some(Row::RepoHeader { .. }) => self.selected_repo().map(|r| r.repo.clone()),
-            _ => None,
-        };
         let slot = self.repos.iter().position(|r| r.repo == name);
         let loaded = slot.map(|i| self.repos.remove(i));
         // Threads and judgements for this repo's issues may be stale now —
@@ -159,16 +152,8 @@ impl App {
             }
         }
         self.stamp_label_ranks();
+        // The rebuild keeps a selected issue or header where it was (#276).
         self.rebuild_rows();
-        self.reselect(prev_selected);
-        if let Some(repo) = prev_header
-            && let Some(idx) = self.rows.iter().position(|row| {
-                matches!(row, Row::RepoHeader { repo_idx }
-                    if self.repos.get(*repo_idx).is_some_and(|r| r.repo == repo))
-            })
-        {
-            self.selected = idx;
-        }
         // The first load of a clone-scoped start lands here, not in
         // `set_data`, so a saved selection resumes from either (#236).
         self.apply_resume();

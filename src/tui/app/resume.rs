@@ -198,7 +198,7 @@ impl App {
                     matches!(row, Row::RepoHeader { repo_idx }
                         if self.repos.get(*repo_idx).is_some_and(|x| &x.repo == name))
                 }) {
-                    self.selected = idx;
+                    self.select_row(idx);
                 }
             }
             Some(Selected::Status(key)) => self.select_status_header(key),

@@ -512,10 +512,8 @@ impl App {
             return;
         };
         if branch && !self.collapsed_issues.contains(&id) {
-            let key = self.selected_key_for(id.clone());
             self.collapsed_issues.insert(id);
             self.rebuild_rows();
-            self.reselect(Some(key));
         } else if depth > 0 {
             self.select_parent_row(depth);
         } else {
@@ -530,10 +528,8 @@ impl App {
     pub(super) fn tree_right_node(&mut self) -> TreeRight {
         match self.selected_node() {
             Some((_, true, id)) if self.collapsed_issues.contains(&id) => {
-                let key = self.selected_key_for(id.clone());
                 self.collapsed_issues.remove(&id);
                 self.rebuild_rows();
-                self.reselect(Some(key));
                 TreeRight::Handled
             }
             Some(_) => TreeRight::EnterDetail,
@@ -584,7 +580,7 @@ impl App {
         if let Some(idx) = self.rows[..self.selected].iter().rposition(|r| {
             matches!(r, Row::Issue { depth: d, .. } | Row::Context { depth: d, .. } if *d + 1 == depth)
         }) {
-            self.selected = idx;
+            self.select_row(idx);
         }
     }
 

@@ -190,13 +190,11 @@ pub(crate) fn handle_normal_key(
         },
         KeyCode::Char('g') | KeyCode::Home => match app.focus {
             Focus::Detail => detail_jump_top(app),
-            Focus::List => nav(app, client, tx, |a| a.selected = 0),
+            Focus::List => nav(app, client, tx, |a| a.select_row(0)),
         },
         KeyCode::Char('G') | KeyCode::End => match app.focus {
             Focus::Detail => detail_jump_end(app),
-            Focus::List => nav(app, client, tx, |a| {
-                a.selected = a.rows.len().saturating_sub(1);
-            }),
+            Focus::List => nav(app, client, tx, |a| a.select_row(usize::MAX)),
         },
 
         // nesting: ← out one level, → in one level, Space/Enter toggle — the
