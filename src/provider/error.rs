@@ -25,6 +25,11 @@ pub enum ProviderError {
     #[error("not supported by this provider: {0}")]
     Unsupported(&'static str),
 
+    /// The token lacks a scope the call needs (#286), named so the status
+    /// line can say how to add it.
+    #[error("token lacks {0}: gh auth refresh -s {0}")]
+    MissingScope(&'static str),
+
     /// The thing asked for does not exist, or the credentials can no longer
     /// see it (GitHub `NOT_FOUND`, Jira 404, Linear "Entity not found").
     /// Displays like the `Api` error it used to be.

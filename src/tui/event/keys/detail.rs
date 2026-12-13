@@ -236,7 +236,12 @@ pub(crate) fn detail_geometry(app: &App) -> Option<DetailGeometry> {
             .collect()
     });
     Some(DetailGeometry {
-        body_height: ui::body_content_height(issue, app.selected_readiness(), inner_w),
+        body_height: ui::body_content_height(
+            issue,
+            app.selected_readiness(),
+            app.selected_project_line().as_deref(),
+            inner_w,
+        ),
         body_view,
         comment_heights,
         comments_view,

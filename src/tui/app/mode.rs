@@ -57,8 +57,13 @@ pub const FILTER_FIELDS: &[&str] = &[
     "updated before",
     "closed after",
     "closed before",
+    "project",
     "hide empty repos",
 ];
+
+/// Index of the "project" row in `FILTER_FIELDS` (#286). Hidden when the
+/// provider cannot read projects; Enter opens a picker of the org's projects.
+pub const PROJECT_FIELD: usize = 12;
 
 /// Index of the "hide empty repos" toggle row in `FILTER_FIELDS` — it is
 /// flipped in place on Enter rather than opening an input or picker.

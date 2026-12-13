@@ -127,6 +127,9 @@ pub struct Filters {
     /// text match — every other filter still applies. Always emptied when `text`
     /// changes (see `App::set_text_filter`), and by `clear`.
     pub semantic_hits: HashSet<String>,
+    /// Only issues this project holds (#286). Client-side only: no backend
+    /// filters issues by project, so it never pushes down.
+    pub project: Option<super::projects::ProjectFilter>,
 }
 
 impl Default for Filters {
@@ -146,6 +149,7 @@ impl Default for Filters {
             closed_before: None,
             hide_empty: true,
             semantic_hits: HashSet::new(),
+            project: None,
         }
     }
 }
@@ -193,6 +197,9 @@ impl Filters {
         if !label_filter_matches(issue, "status", &self.status) {
             return false;
         }
+        if self.project.as_ref().is_some_and(|p| !p.admits(&issue.id)) {
+            return false;
+        }
         on_or_after(Some(issue.created_at), self.created_after)
             && on_or_before(Some(issue.created_at), self.created_before)
             && on_or_after(Some(issue.updated_at), self.updated_after)
@@ -228,6 +235,7 @@ impl Filters {
             || self.updated_before.is_some()
             || self.closed_after.is_some()
             || self.closed_before.is_some()
+            || self.project.is_some()
     }
 
     pub fn clear(&mut self) {

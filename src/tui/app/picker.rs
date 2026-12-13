@@ -157,6 +157,8 @@ impl App {
             1 => self.known_repos(),
             2 => self.vocab.assignees.iter().cloned().collect(),
             3 => self.vocab.authors.iter().cloned().collect(),
+            // Already starts with its own "—" row.
+            PROJECT_FIELD => return self.project_options(),
             _ => vec![],
         };
         opts.insert(0, "\u{2014}".to_string());
@@ -258,7 +260,7 @@ impl App {
     /// Returns `true` when the field at `idx` should show a single-select
     /// list instead of a free-text input.
     pub fn is_select_field(idx: usize) -> bool {
-        matches!(idx, 1..=3)
+        matches!(idx, 1..=3 | PROJECT_FIELD)
     }
 
     /// Returns `true` when the field at `idx` should show a multi-select

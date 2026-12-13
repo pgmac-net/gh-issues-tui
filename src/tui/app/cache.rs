@@ -4,7 +4,7 @@
 //! into list data and back, and says how old what is showing is.
 
 use super::prelude::*;
-use crate::cache::snapshot::Snapshot;
+use crate::cache::snapshot::{SavedProject, Snapshot};
 
 impl App {
     /// Draw a usable snapshot before the first fetch lands. It settles like
@@ -17,6 +17,14 @@ impl App {
         // Outside sub-issues first (#261), so the rows `set_data` builds
         // already hold them.
         self.restore_outside(snapshot.outside);
+        // The project filter's items (#286), when they are the resumed
+        // project's, so its rows are right from the first draw.
+        if let (Some(saved), Some(filter)) = (snapshot.project, self.filters.project.as_mut())
+            && saved.number == filter.project.number
+            && filter.items.is_none()
+        {
+            filter.items = Some(std::sync::Arc::new(saved.items));
+        }
         self.set_data(snapshot.repos);
         self.loading = loading;
         self.loaded = Some(snapshot.loaded);
@@ -64,7 +72,13 @@ impl App {
         }
         Some(
             Snapshot::new(self.fetched_at?, self.loaded.clone()?, self.repos.clone())
-                .with_outside(self.outside.entries().to_vec()),
+                .with_outside(self.outside.entries().to_vec())
+                .with_project(self.filters.project.as_ref().and_then(|p| {
+                    Some(SavedProject {
+                        number: p.project.number,
+                        items: p.items.as_deref()?.clone(),
+                    })
+                })),
         )
     }
 

@@ -95,3 +95,13 @@ Terms used across this repo's code and docs.
 ## Pins (#249)
 
 **Pin**: a mark on an issue this session created or moved, held until a refetch has included it (or 10 minutes pass, a refresh finds it gone, or the org changes). A refetch that lacks a pinned issue keeps it. *Avoid*: "optimistic insert" — the pinned issue is the copy the backend reported, never a guess.
+
+## Projects (#286)
+
+**Project**: a GitHub ProjectV2 an org or user owns, addressed by its number (`SRE Harness (#2)`). A Linear project would be one too. *Avoid*: using it for a Jira project, which this app treats as a repo (a group in the list).
+
+**Project item**: one entry in a project: an issue, a pull request, or a draft. Only issue items can match a list row; the rest are counted, not shown.
+
+**Project status**: an item's value for the project's `Status` single-select field (`Backlog`, `Done`). Shown as a badge only while the project filter is on. *Avoid*: "status" alone, which is the `status:*` label filter.
+
+**Project filter**: the filter editor's `project` row: only issues the project holds pass. A narrowing filter over the loaded list; it never fetches issues to find items the list lacks. Its membership comes from the project's own items, fetched apart from the issue list.

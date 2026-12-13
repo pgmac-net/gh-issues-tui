@@ -20,6 +20,7 @@ mod patch;
 mod picker;
 mod pins;
 mod pr;
+pub mod projects;
 mod ranks;
 pub mod readiness;
 mod refresh;
@@ -47,6 +48,7 @@ pub use help::{HelpState, HelpTopic, StatusLine, Tone};
 pub use mode::*;
 pub use picker::PickerState;
 pub use pr::PrState;
+pub use projects::{ProjectState, ProjectWork};
 pub use ranks::RankState;
 pub use refresh::{FetchTarget, RefreshTarget};
 pub use repo_run_tree::{GroupKey, RepoRowKind, RepoView};
@@ -161,6 +163,8 @@ pub struct App {
     pub vocab: Vocab,
     /// The org's full repo list, fetched lazily for move targets (#230).
     pub org_repo_names: Option<Vec<String>>,
+    /// The project filter's fetched state (#286).
+    pub projects: ProjectState,
     pub status: Option<String>,
     /// Most recently observed API rate limit state.
     pub rate_limit: Option<RateLimitData>,
@@ -265,6 +269,7 @@ impl App {
             pending_fetch: None,
             vocab: Vocab::default(),
             org_repo_names: None,
+            projects: ProjectState::default(),
             status: None,
             rate_limit: None,
             rate_limit_error: None,
@@ -411,6 +416,7 @@ impl App {
         self.pending_fetch = None;
         self.vocab = Vocab::default();
         self.org_repo_names = None;
+        self.projects.reset();
         self.loading = true;
     }
 

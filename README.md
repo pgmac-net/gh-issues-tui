@@ -105,7 +105,7 @@ The token needs these classic OAuth scopes:
 | Scope | Needed for | Without it |
 |---|---|---|
 | `repo` | browsing, every issue and comment write, the runs tab | nothing works |
-| `read:project` | listing the repo's projects in the new-issue form (`n`) | the form's project row reads `unavailable — token lacks read:project`; issues can still be created, without a project |
+| `read:project` | listing the repo's projects in the new-issue form (`n`); the project filter (`F` → project) | the form's project row reads `unavailable — token lacks read:project`; issues can still be created, without a project. Choosing a project in the filter clears it again with `project filter cleared: token lacks read:project: gh auth refresh -s read:project`; the list itself is unaffected |
 | `project` | adding a new issue to a project from the form; includes `read:project` | the issue is still created and shown, without the project; the status line reads `created #N in repo — not added to project: token lacks project` |
 
 `gh auth login`'s default scopes include `repo` but no project scope. To add it to an existing login:
@@ -221,6 +221,10 @@ Sub-issues nest under their parent in the list, to any depth, with `▾`/`▸` t
 
 On GitHub, the state, assignee, author and "updated after" filters, plus the priority **or** status filter (not both at once), are sent with the fetch, so a refresh brings back only matching issues. Narrowing a filter applies instantly from what is already loaded. Widening one past what was fetched (clearing the assignee, an earlier date, showing closed issues) is served from the cache when the cache holds it, and otherwise fetches once by itself, with the status line `filters widened, loading…`. A refresh never fetches less than is loaded, so toggling a filter back and forth fetches at most once. What is shown is always decided by the filters in the app, so the list is the same either way, just smaller to fetch. The filter pickers offer every repo, person and label seen this session, not only those in the current results. Linear and Jira fetch as before, filtering in the app. Full detail: [docs/filter-pushdown.md](docs/filter-pushdown.md).
 
+### Projects
+
+On GitHub, the filter editor's `project` row (`F`, then the row above `hide empty repos`) limits the list to the issues one of the org's open projects holds. Its picker lists the org's projects the first time it opens. While the filter is on, each issue row shows its project Status after the number (`#79   [Backlog] …`), the detail pane adds a `project: SRE Harness · status: Backlog` line, and the info bar says how much of the project is loaded: `project: SRE Harness · 13 of 63 loaded`. The rest are items the list doesn't hold: pull requests, draft items, closed issues while only open ones are shown, and issues in another owner's repos. The filter only ever narrows what is loaded, so it never fetches them; `f` to show closed issues still widens as usual. Choosing a project shows nothing until its items arrive (about a second), never everything. The items are refreshed with `Ctrl+R` and auto-refresh, saved with your layout, and kept in the cache, so a resumed project view draws at once. Needs the `read:project` scope (see [Authentication](#authentication)); without it the filter clears itself and says why. Linear and Jira have no project row. Full detail: [docs/project-filter.md](docs/project-filter.md).
+
 ### Caching
 
 The last loaded issues of each org are kept on disk, so the next start draws the list at once (about 0.3 s instead of 7.5 s on a 200-issue org). The info bar says `cached 2h ago · refreshing…` while the app asks the backend in the background, which always happens. If that fails, the cached list stays usable and the bar says `refresh failed`. Edits still go straight to the backend; the cache only follows. With `send_issue_text` on, readiness and search answers are kept too, so an unchanged issue is not sent to Jev again.
@@ -308,7 +312,7 @@ code_number  = "#dcdcdc"
 | `/` | free-text search (title, body, `#number`); in the repo workflows view, search runs |
 | `#` | jump the selection to a loaded issue by number (moves the selector bar; does not filter — reveals a hidden match by clearing filters and relaxing the state filter, searches the current repo group first) |
 | `f` | cycle state filter: open → closed → all (in the repo workflows view: filter runs) |
-| `F` | filter editor (repo, assignee, author, priority, status, created/updated/closed date bounds) |
+| `F` | filter editor (repo, assignee, author, priority, status, created/updated/closed date bounds, project) |
 | `s` / `S` | cycle sort key / toggle direction |
 | `w` | switch org/owner (free-text; resets filters and view state) |
 | `c` | add a comment: opens the detail pane (if closed) and its inline editor section (`Ctrl+S` submits, `Esc` discards) |

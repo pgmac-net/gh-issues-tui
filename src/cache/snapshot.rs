@@ -9,7 +9,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use super::fsio;
-use crate::provider::types::{RepoIssues, SubIssues};
+use crate::provider::types::{ProjectItems, RepoIssues, SubIssues};
 use crate::tui::app::Loaded;
 
 /// Bumped whenever the stored shape changes; an older file reads as missing.
@@ -28,6 +28,17 @@ pub struct Snapshot {
     /// Missing in older files, which read as none fetched.
     #[serde(default)]
     pub outside: Vec<SubIssues>,
+    /// The project filter's items (#286), so a resumed project view draws at
+    /// once. Missing in older files, and with no project filter on.
+    #[serde(default)]
+    pub project: Option<SavedProject>,
+}
+
+/// What one project held when the snapshot was saved (#286).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedProject {
+    pub number: u64,
+    pub items: ProjectItems,
 }
 
 impl Snapshot {
@@ -38,7 +49,14 @@ impl Snapshot {
             loaded,
             repos,
             outside: Vec::new(),
+            project: None,
         }
+    }
+
+    /// The same snapshot holding the project filter's items too.
+    pub fn with_project(mut self, project: Option<SavedProject>) -> Self {
+        self.project = project;
+        self
     }
 
     /// The same snapshot holding `outside` sub-issues too.
