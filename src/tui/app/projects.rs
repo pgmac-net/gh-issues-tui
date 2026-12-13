@@ -314,13 +314,25 @@ mod tests {
         a.set_data(vec![RepoIssues {
             repo: "r".into(),
             repo_url: "ru".into(),
-            issues: vec![
-                Issue::fixture("I_1", 1),
-                Issue::fixture("I_2", 2),
-                Issue::fixture("I_3", 3),
-            ],
+            issues: (1..=3).map(|n| issue(&format!("I_{n}"), n)).collect(),
         }]);
         a
+    }
+
+    /// Issue `n` was updated `n` minutes after a fixed base, so the default
+    /// newest-first sort is `3, 2, 1` on every platform. Separate
+    /// `Utc::now()` calls can tie on a coarse clock (macOS), and a tie keeps
+    /// insertion order.
+    fn issue(id: &str, n: u64) -> Issue {
+        let base = chrono::DateTime::parse_from_rfc3339("2026-12-01T00:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        let at = base + chrono::TimeDelta::minutes(n as i64);
+        Issue {
+            created_at: at,
+            updated_at: at,
+            ..Issue::fixture(id, n)
+        }
     }
 
     fn sre() -> ProjectRef {
