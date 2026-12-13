@@ -21,28 +21,69 @@ pub struct ProjectFilter {
     /// `None` until the items land; the filter then admits nothing, rather
     /// than everything, so the list never shows issues outside the project.
     pub items: Option<Arc<ProjectItems>>,
+    /// The Status sub-filter (#290): only items whose Status is one of these
+    /// pass, [`NO_STATUS`] standing for items with none. Empty is no filter.
+    /// It belongs to this project, so choosing another drops it; a refresh of
+    /// the same project keeps it, and a value that has gone matches nothing.
+    pub statuses: Vec<String>,
 }
+
+/// The Status sub-filter's option for items with no Status set (#290), and
+/// the board's name for their group.
+pub const NO_STATUS: &str = "No status";
 
 impl ProjectFilter {
     pub fn new(project: ProjectRef) -> Self {
         Self {
             project,
             items: None,
+            statuses: Vec::new(),
         }
     }
 
-    /// Whether the project holds issue `id`. Nothing passes until the items
-    /// have landed.
+    /// Whether the project holds issue `id`, with a Status the sub-filter
+    /// allows. Nothing passes until the items have landed.
     pub fn admits(&self, id: &str) -> bool {
         self.items
             .as_ref()
-            .is_some_and(|items| items.issues.contains_key(id))
+            .and_then(|items| items.issues.get(id))
+            .is_some_and(|status| self.status_ok(status.as_deref()))
+    }
+
+    /// Whether an item with `status` passes the Status sub-filter (#290).
+    /// Issues and project PRs both go through this, and so do board groups.
+    pub fn status_ok(&self, status: Option<&str>) -> bool {
+        self.statuses.is_empty()
+            || self
+                .statuses
+                .iter()
+                .any(|s| s == status.unwrap_or(NO_STATUS))
     }
 
     /// Issue `id`'s Status in the project, when it has one.
     pub fn status_of(&self, id: &str) -> Option<&str> {
         self.items.as_ref()?.issues.get(id)?.as_deref()
     }
+}
+
+/// The order Status groups and the sub-filter's options take (#288, #290):
+/// the project's options, then values `seen` that it no longer lists, by
+/// name, then `None` (No status) last. One function, so the picker and the
+/// board cannot disagree.
+pub(super) fn status_order<'a>(
+    options: &[String],
+    seen: impl Iterator<Item = &'a Option<String>>,
+) -> Vec<Option<String>> {
+    let mut names: Vec<Option<String>> = options.iter().cloned().map(Some).collect();
+    let mut extra: Vec<String> = seen
+        .filter_map(Clone::clone)
+        .filter(|s| !options.contains(s))
+        .collect();
+    extra.sort();
+    extra.dedup();
+    names.extend(extra.into_iter().map(Some));
+    names.push(None);
+    names
 }
 
 /// What the project filter has fetched or is fetching. Session-only, reset
@@ -248,6 +289,25 @@ impl App {
             .map(ProjectFilter::new);
     }
 
+    /// The Status sub-filter's options (#290), in the board's order: the
+    /// project's own options, then values its items carry that it no longer
+    /// lists, then No status.
+    pub fn project_status_options(&self) -> Vec<String> {
+        let Some(items) = self.filters.project.as_ref().and_then(|p| p.items.as_ref()) else {
+            return Vec::new();
+        };
+        let seen: Vec<Option<String>> = items
+            .issues
+            .values()
+            .cloned()
+            .chain(items.prs.iter().map(|p| p.status.clone()))
+            .collect();
+        status_order(&items.statuses, seen.iter())
+            .into_iter()
+            .map(|s| s.unwrap_or_else(|| NO_STATUS.to_string()))
+            .collect()
+    }
+
     /// Issue `id`'s Status in the filtered project; `None` with no project
     /// filter or no Status.
     pub fn project_status(&self, id: &str) -> Option<&str> {
@@ -309,7 +369,10 @@ impl App {
     pub fn filter_menu_rows(&self) -> Vec<FilterField> {
         FilterField::ALL
             .into_iter()
-            .filter(|&f| f != FilterField::Project || self.projects.supported)
+            .filter(|&f| {
+                !matches!(f, FilterField::Project | FilterField::ProjectStatus)
+                    || self.projects.supported
+            })
             .collect()
     }
 

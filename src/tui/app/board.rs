@@ -108,22 +108,22 @@ impl App {
             .collect();
         // Options first, in the project's order; then values it no longer
         // lists, by name; then No status.
-        let mut names: Vec<Option<String>> = options.iter().cloned().map(Some).collect();
-        let mut extra: Vec<String> = members
-            .iter()
-            .map(|(s, _)| s)
-            .chain(prs.iter().map(|(s, _)| s))
-            .filter_map(Clone::clone)
-            .filter(|s| !options.contains(s))
-            .collect();
-        extra.sort();
-        extra.dedup();
-        names.extend(extra.into_iter().map(Some));
-        names.push(None);
+        let names = super::projects::status_order(
+            options,
+            members
+                .iter()
+                .map(|(s, _)| s)
+                .chain(prs.iter().map(|(s, _)| s)),
+        );
 
         let mut rows = Vec::new();
         let mut groups = Vec::new();
         for name in names {
+            // A Status the sub-filter leaves out is not wanted at all (#290):
+            // its group goes, whatever hide-empty says.
+            if !project.status_ok(name.as_deref()) {
+                continue;
+            }
             let mut in_group: Vec<(usize, usize)> = members
                 .iter()
                 .filter(|(s, _)| *s == name)
@@ -275,6 +275,7 @@ pub(crate) fn board_test_app() -> App {
             statuses: vec!["Backlog".into(), "In Progress".into(), "Done".into()],
             prs: Vec::new(),
         })),
+        statuses: Vec::new(),
     });
     a.board = true;
     a.rebuild_rows();

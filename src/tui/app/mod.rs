@@ -22,6 +22,8 @@ mod picker;
 mod pins;
 mod pr;
 mod project_prs;
+#[cfg(test)]
+mod project_status_tests;
 pub mod projects;
 mod ranks;
 pub mod readiness;

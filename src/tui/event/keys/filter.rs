@@ -20,6 +20,10 @@ pub(crate) fn handle_filter_menu_key(app: &mut App, key: KeyEvent) {
                 app.open_project_picker();
                 return;
             }
+            // Needs a project with its items to offer anything (#290).
+            if field == FilterField::ProjectStatus && !app.project_status_ready() {
+                return;
+            }
             match field.kind() {
                 FieldKind::Toggle => app.toggle_hide_empty(),
                 FieldKind::Multi => open_multi(app, field),
@@ -340,5 +344,29 @@ mod tests {
 
         assert_eq!(app.filters.priority, vec!["high"]);
         assert_eq!(app.mode, Mode::FilterMenu);
+    }
+
+    /// #290: the `project status` row refuses without a project, and opens
+    /// with the selection ticked once there is one.
+    #[test]
+    fn the_project_status_row_needs_a_project() {
+        let mut app = crate::tui::app::project_prs_test_app();
+        app.mode = Mode::FilterMenu;
+        app.filter_menu_field = FilterField::ProjectStatus;
+        let chosen = app.filters.project.take();
+
+        handle_filter_menu_key(&mut app, key(KeyCode::Enter));
+        assert_eq!(app.mode, Mode::FilterMenu);
+        assert_eq!(
+            app.status.as_deref(),
+            Some("project status: choose a project first")
+        );
+
+        app.filters.project = chosen;
+        app.apply_multi_filter(FilterField::ProjectStatus, vec!["Done".into()]);
+        handle_filter_menu_key(&mut app, key(KeyCode::Enter));
+        assert_eq!(app.mode, Mode::SelectFieldMulti(FilterField::ProjectStatus));
+        let done = app.picker.options.iter().position(|o| o == "Done").unwrap();
+        assert!(app.picker.multi_selected.contains(&done));
     }
 }

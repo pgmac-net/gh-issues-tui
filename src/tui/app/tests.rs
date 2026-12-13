@@ -1415,7 +1415,7 @@ fn every_filter_field_has_its_kind() {
         kinds,
         [
             Text, Select, Select, Select, Multi, Multi, Calendar, Calendar, Calendar, Calendar,
-            Calendar, Calendar, Select, Toggle
+            Calendar, Calendar, Select, Multi, Toggle
         ]
     );
 }

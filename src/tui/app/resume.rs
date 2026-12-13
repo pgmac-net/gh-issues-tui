@@ -69,6 +69,15 @@ impl App {
                 closed_before: f.closed_before,
                 hide_empty: f.hide_empty,
                 project: f.project.as_ref().map(|p| p.project.clone()),
+                project_statuses: f
+                    .project
+                    .as_ref()
+                    .map(|p| {
+                        let mut v = p.statuses.clone();
+                        v.sort();
+                        v
+                    })
+                    .unwrap_or_default(),
             },
             state_filter: self.state_filter.label().to_string(),
             sort_key: self.sort_key.label().to_string(),
@@ -132,7 +141,10 @@ impl App {
             .project
             .clone()
             .filter(|_| self.projects.supported)
-            .map(super::projects::ProjectFilter::new);
+            .map(|p| super::projects::ProjectFilter {
+                statuses: s.project_statuses.clone(),
+                ..super::projects::ProjectFilter::new(p)
+            });
         self.state_filter = StateFilter::from_label(&l.state_filter).unwrap_or(StateFilter::Open);
         self.sort_key = SortKey::from_label(&l.sort_key).unwrap_or(SortKey::Updated);
         self.sort_desc = l.sort_desc;

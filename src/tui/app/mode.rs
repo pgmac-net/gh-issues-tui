@@ -75,6 +75,9 @@ pub enum FilterField {
     /// Hidden when the provider cannot read projects (#286); Enter opens a
     /// picker of the org's projects.
     Project,
+    /// The chosen project's Status values (#290): only items with one of
+    /// them pass. Drawn dim, and refused, until a project is chosen.
+    ProjectStatus,
     /// Flipped in place on Enter rather than opening an input or picker.
     HideEmpty,
 }
@@ -96,7 +99,7 @@ pub enum FieldKind {
 
 impl FilterField {
     /// Every row, in display order.
-    pub const ALL: [FilterField; 14] = [
+    pub const ALL: [FilterField; 15] = [
         FilterField::Text,
         FilterField::Repo,
         FilterField::Assignee,
@@ -110,6 +113,7 @@ impl FilterField {
         FilterField::ClosedAfter,
         FilterField::ClosedBefore,
         FilterField::Project,
+        FilterField::ProjectStatus,
         FilterField::HideEmpty,
     ];
 
@@ -129,6 +133,7 @@ impl FilterField {
             FilterField::ClosedAfter => "closed after",
             FilterField::ClosedBefore => "closed before",
             FilterField::Project => "project",
+            FilterField::ProjectStatus => "project status",
             FilterField::HideEmpty => "hide empty repos",
         }
     }
@@ -138,7 +143,9 @@ impl FilterField {
             FilterField::Text => FieldKind::Text,
             FilterField::Repo | FilterField::Assignee | FilterField::Author => FieldKind::Select,
             FilterField::Project => FieldKind::Select,
-            FilterField::Priority | FilterField::Status => FieldKind::Multi,
+            FilterField::Priority | FilterField::Status | FilterField::ProjectStatus => {
+                FieldKind::Multi
+            }
             FilterField::CreatedAfter
             | FilterField::CreatedBefore
             | FilterField::UpdatedAfter

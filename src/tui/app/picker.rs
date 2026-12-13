@@ -166,6 +166,7 @@ impl App {
             FilterField::Text
             | FilterField::Priority
             | FilterField::Status
+            | FilterField::ProjectStatus
             | FilterField::CreatedAfter
             | FilterField::CreatedBefore
             | FilterField::UpdatedAfter
@@ -187,6 +188,7 @@ impl App {
         match field {
             FilterField::Priority => self.priority_filter_options(),
             FilterField::Status => self.label_values("status"),
+            FilterField::ProjectStatus => self.project_status_options(),
             FilterField::Text
             | FilterField::Repo
             | FilterField::Assignee

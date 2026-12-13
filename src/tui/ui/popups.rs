@@ -191,6 +191,12 @@ pub(super) fn draw_filter_menu(f: &mut Frame, app: &App, t: &Theme) {
             } else {
                 Style::default()
             };
+            // Nothing to filter on until a project is chosen (#290).
+            let style = if field == FilterField::ProjectStatus && app.filters.project.is_none() {
+                style.fg(t.dim)
+            } else {
+                style
+            };
             ListItem::new(Line::from(vec![
                 Span::styled(format!(" {name:<28}"), style.fg(t.accent)),
                 Span::styled(value, style),

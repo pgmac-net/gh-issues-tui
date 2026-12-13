@@ -24,6 +24,7 @@ impl App {
                     FilterField::ClosedAfter => self.filters.closed_after = parse_date(&v),
                     FilterField::ClosedBefore => self.filters.closed_before = parse_date(&v),
                     FilterField::Project => self.set_project_filter(&v),
+                    FilterField::ProjectStatus => self.set_project_statuses(parse_filter_list(&v)),
                     // "hide empty repos" toggles in place, never via input.
                     FilterField::HideEmpty => {}
                 }
@@ -40,6 +41,7 @@ impl App {
         match field {
             FilterField::Priority => self.filters.priority = values,
             FilterField::Status => self.filters.status = values,
+            FilterField::ProjectStatus => self.set_project_statuses(values),
             FilterField::Text
             | FilterField::Repo
             | FilterField::Assignee
@@ -62,6 +64,12 @@ impl App {
         match field {
             FilterField::Priority => self.filters.priority.clone(),
             FilterField::Status => self.filters.status.clone(),
+            FilterField::ProjectStatus => self
+                .filters
+                .project
+                .as_ref()
+                .map(|p| p.statuses.clone())
+                .unwrap_or_default(),
             FilterField::Text
             | FilterField::Repo
             | FilterField::Assignee
@@ -98,10 +106,35 @@ impl App {
                 .as_ref()
                 .map(|p| p.project.label())
                 .unwrap_or_default(),
+            FilterField::ProjectStatus => match &self.filters.project {
+                Some(p) => p.statuses.join(", "),
+                None => "choose a project first".to_string(),
+            },
             FilterField::HideEmpty => {
                 if self.filters.hide_empty { "yes" } else { "no" }.to_string()
             }
         }
+    }
+
+    /// Set the project Status sub-filter (#290). Without a project there is
+    /// nothing to set it on: the row refuses before this is reached.
+    fn set_project_statuses(&mut self, values: Vec<String>) {
+        if let Some(p) = self.filters.project.as_mut() {
+            p.statuses = values;
+        }
+    }
+
+    /// Enter on the `project status` row (#290): its picker, or why not.
+    /// Returns whether the picker may open.
+    pub fn project_status_ready(&mut self) -> bool {
+        match &self.filters.project {
+            None => self.status = Some("project status: choose a project first".into()),
+            Some(p) if p.items.is_none() => {
+                self.status = Some("project status: the project is still loading".into())
+            }
+            Some(_) => return true,
+        }
+        false
     }
 
     /// Flip the hide-empty-repos filter and recompute the rows.
