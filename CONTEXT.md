@@ -108,6 +108,8 @@ Terms used across this repo's code and docs.
 
 **Project PR** (#289): a pull request item of the project filter's project, drawn as a read-only row (`Row::ProjectPr`) after its group's issues and never counted as an issue. Its pane is its runs. *Avoid*: "linked PR", which is a PR found through an issue.
 
+**Project status filter** (#290): the filter editor's `project status` row, which allows only items whose project status is one of those picked (`No status` for items with none). It belongs to the chosen project and is dropped with it. *Avoid*: "status filter", which is the `status:*` label filter.
+
 **Board view** (#288): the list grouped by project status instead of repo, toggled with `v` while a project filter is on (`App.board`; `board_active()` says whether it is in effect). *Avoid*: "board" for GitHub's own board layout, which this only mirrors.
 
 **Status group**: one project status's issues in the board view, under a `Row::StatusHeader`. Flat: no sub-issue nesting, no context rows. **No status** is the group for issues without one, keyed `""`. *Avoid*: "column".

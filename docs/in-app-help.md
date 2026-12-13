@@ -37,9 +37,9 @@ detail pane's focus and whether a readiness verdict has landed):
 | everywhere else | keys | never nothing |
 
 Anywhere not listed falls through to `keys`, so `F1` always shows something.
-The table names filter rows by index (`FILTER_FIELDS[0]`, `[4]`); a pinned
-test fails if the editor's rows are ever reordered, rather than `F1` silently
-opening the wrong page from then on.
+The table names filter rows by the `FilterField` enum (`Text`, `Priority`;
+by index before #290), so reordering the editor's rows cannot make `F1`
+silently open the wrong page.
 
 ## The viewer is not a modal
 
