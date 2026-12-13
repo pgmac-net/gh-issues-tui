@@ -8,24 +8,24 @@ impl App {
     pub fn apply_filter_input(&mut self, kind: InputKind, value: &str) {
         match kind {
             InputKind::Search => self.set_text_filter(value.to_string()),
-            InputKind::FilterField(idx) => {
+            InputKind::FilterField(field) => {
                 let v = value.trim().to_string();
-                match idx {
-                    0 => self.set_text_filter(v),
-                    1 => self.filters.repo = v,
-                    2 => self.filters.assignee = v,
-                    3 => self.filters.author = v,
-                    4 => self.filters.priority = parse_filter_list(&v),
-                    5 => self.filters.status = parse_filter_list(&v),
-                    6 => self.filters.created_after = parse_date(&v),
-                    7 => self.filters.created_before = parse_date(&v),
-                    8 => self.filters.updated_after = parse_date(&v),
-                    9 => self.filters.updated_before = parse_date(&v),
-                    10 => self.filters.closed_after = parse_date(&v),
-                    11 => self.filters.closed_before = parse_date(&v),
-                    PROJECT_FIELD => self.set_project_filter(&v),
+                match field {
+                    FilterField::Text => self.set_text_filter(v),
+                    FilterField::Repo => self.filters.repo = v,
+                    FilterField::Assignee => self.filters.assignee = v,
+                    FilterField::Author => self.filters.author = v,
+                    FilterField::Priority => self.filters.priority = parse_filter_list(&v),
+                    FilterField::Status => self.filters.status = parse_filter_list(&v),
+                    FilterField::CreatedAfter => self.filters.created_after = parse_date(&v),
+                    FilterField::CreatedBefore => self.filters.created_before = parse_date(&v),
+                    FilterField::UpdatedAfter => self.filters.updated_after = parse_date(&v),
+                    FilterField::UpdatedBefore => self.filters.updated_before = parse_date(&v),
+                    FilterField::ClosedAfter => self.filters.closed_after = parse_date(&v),
+                    FilterField::ClosedBefore => self.filters.closed_before = parse_date(&v),
+                    FilterField::Project => self.set_project_filter(&v),
                     // "hide empty repos" toggles in place, never via input.
-                    _ => {}
+                    FilterField::HideEmpty => {}
                 }
             }
             _ => {}
@@ -36,38 +36,71 @@ impl App {
 
     /// Commit a multi-select filter field (priority, status) and recompute
     /// the visible rows. An empty `values` clears the filter.
-    pub fn apply_multi_filter(&mut self, idx: usize, values: Vec<String>) {
-        match idx {
-            4 => self.filters.priority = values,
-            5 => self.filters.status = values,
-            _ => return,
+    pub fn apply_multi_filter(&mut self, field: FilterField, values: Vec<String>) {
+        match field {
+            FilterField::Priority => self.filters.priority = values,
+            FilterField::Status => self.filters.status = values,
+            FilterField::Text
+            | FilterField::Repo
+            | FilterField::Assignee
+            | FilterField::Author
+            | FilterField::CreatedAfter
+            | FilterField::CreatedBefore
+            | FilterField::UpdatedAfter
+            | FilterField::UpdatedBefore
+            | FilterField::ClosedAfter
+            | FilterField::ClosedBefore
+            | FilterField::Project
+            | FilterField::HideEmpty => return,
         }
         self.rebuild_rows();
         self.expand_single_visible();
     }
 
-    pub fn current_filter_value(&self, idx: usize) -> String {
+    /// A multi-select field's selected values, ticked when its picker opens.
+    pub fn multi_filter_values(&self, field: FilterField) -> Vec<String> {
+        match field {
+            FilterField::Priority => self.filters.priority.clone(),
+            FilterField::Status => self.filters.status.clone(),
+            FilterField::Text
+            | FilterField::Repo
+            | FilterField::Assignee
+            | FilterField::Author
+            | FilterField::CreatedAfter
+            | FilterField::CreatedBefore
+            | FilterField::UpdatedAfter
+            | FilterField::UpdatedBefore
+            | FilterField::ClosedAfter
+            | FilterField::ClosedBefore
+            | FilterField::Project
+            | FilterField::HideEmpty => Vec::new(),
+        }
+    }
+
+    pub fn current_filter_value(&self, field: FilterField) -> String {
         let d = |o: Option<NaiveDate>| o.map(|d| d.to_string()).unwrap_or_default();
-        match idx {
-            0 => self.filters.text.clone(),
-            1 => self.filters.repo.clone(),
-            2 => self.filters.assignee.clone(),
-            3 => self.filters.author.clone(),
-            4 => self.filters.priority.join(", "),
-            5 => self.filters.status.join(", "),
-            6 => d(self.filters.created_after),
-            7 => d(self.filters.created_before),
-            8 => d(self.filters.updated_after),
-            9 => d(self.filters.updated_before),
-            10 => d(self.filters.closed_after),
-            11 => d(self.filters.closed_before),
-            PROJECT_FIELD => self
+        match field {
+            FilterField::Text => self.filters.text.clone(),
+            FilterField::Repo => self.filters.repo.clone(),
+            FilterField::Assignee => self.filters.assignee.clone(),
+            FilterField::Author => self.filters.author.clone(),
+            FilterField::Priority => self.filters.priority.join(", "),
+            FilterField::Status => self.filters.status.join(", "),
+            FilterField::CreatedAfter => d(self.filters.created_after),
+            FilterField::CreatedBefore => d(self.filters.created_before),
+            FilterField::UpdatedAfter => d(self.filters.updated_after),
+            FilterField::UpdatedBefore => d(self.filters.updated_before),
+            FilterField::ClosedAfter => d(self.filters.closed_after),
+            FilterField::ClosedBefore => d(self.filters.closed_before),
+            FilterField::Project => self
                 .filters
                 .project
                 .as_ref()
                 .map(|p| p.project.label())
                 .unwrap_or_default(),
-            _ => if self.filters.hide_empty { "yes" } else { "no" }.to_string(),
+            FilterField::HideEmpty => {
+                if self.filters.hide_empty { "yes" } else { "no" }.to_string()
+            }
         }
     }
 

@@ -14,47 +14,56 @@ pub(crate) fn handle_filter_menu_key(app: &mut App, key: KeyEvent) {
             app.expand_single_visible();
         }
         KeyCode::Enter => {
-            let idx = app.filter_menu_idx;
-            if idx == crate::tui::app::FILTER_HIDE_EMPTY_IDX {
-                app.toggle_hide_empty();
-            } else if idx == crate::tui::app::PROJECT_FIELD {
+            let field = app.filter_menu_field;
+            if field == FilterField::Project {
                 // The project list may need fetching first (#286).
                 app.open_project_picker();
-            } else if App::is_multi_select_field(idx) {
-                let options = app.compute_multi_options(idx);
-                let current = if idx == 4 {
-                    &app.filters.priority
-                } else {
-                    &app.filters.status
-                };
-                app.picker.multi_selected = options
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, o)| current.iter().any(|c| c.eq_ignore_ascii_case(o)))
-                    .map(|(i, _)| i)
-                    .collect();
-                app.picker.start(options, 0);
-                app.mode = Mode::SelectFieldMulti(idx);
-            } else if App::is_select_field(idx) {
-                let options = app.compute_select_options(idx);
-                let current = app.current_filter_value(idx);
-                let initial = options.iter().position(|v| v == &current).unwrap_or(0);
-                app.picker.start(options, initial);
-                app.mode = Mode::SelectField(idx);
-            } else if App::is_calendar_field(idx) {
-                app.calendar_init(idx);
-                app.mode = Mode::Calendar(idx);
-            } else {
-                let current = app.current_filter_value(idx);
-                app.input.start(&current);
-                app.mode = Mode::Input(InputKind::FilterField(idx));
+                return;
+            }
+            match field.kind() {
+                FieldKind::Toggle => app.toggle_hide_empty(),
+                FieldKind::Multi => open_multi(app, field),
+                FieldKind::Select => {
+                    let options = app.compute_select_options(field);
+                    let current = app.current_filter_value(field);
+                    let initial = options.iter().position(|v| v == &current).unwrap_or(0);
+                    app.picker.start(options, initial);
+                    app.mode = Mode::SelectField(field);
+                }
+                FieldKind::Calendar => {
+                    app.calendar_init(field);
+                    app.mode = Mode::Calendar(field);
+                }
+                FieldKind::Text => {
+                    let current = app.current_filter_value(field);
+                    app.input.start(&current);
+                    app.mode = Mode::Input(InputKind::FilterField(field));
+                }
             }
         }
         _ => {}
     }
 }
 
-pub(crate) fn handle_select_field_key(app: &mut App, key: KeyEvent, idx: usize) {
+/// Open a multi-select filter field's picker with its current values ticked.
+fn open_multi(app: &mut App, field: FilterField) {
+    let options = app.compute_multi_options(field);
+    let current = app.multi_filter_values(field);
+    {
+        {
+            app.picker.multi_selected = options
+                .iter()
+                .enumerate()
+                .filter(|(_, o)| current.iter().any(|c| c.eq_ignore_ascii_case(o)))
+                .map(|(i, _)| i)
+                .collect();
+            app.picker.start(options, 0);
+            app.mode = Mode::SelectFieldMulti(field);
+        }
+    }
+}
+
+pub(crate) fn handle_select_field_key(app: &mut App, key: KeyEvent, field: FilterField) {
     if picker_common_key(app, key, true) {
         return;
     }
@@ -68,7 +77,7 @@ pub(crate) fn handle_select_field_key(app: &mut App, key: KeyEvent, idx: usize) 
                 } else {
                     raw
                 };
-                app.apply_filter_input(InputKind::FilterField(idx), &value);
+                app.apply_filter_input(InputKind::FilterField(field), &value);
                 app.mode = Mode::FilterMenu;
             }
             // No options at all → close; filter matching nothing → no-op
@@ -80,7 +89,7 @@ pub(crate) fn handle_select_field_key(app: &mut App, key: KeyEvent, idx: usize) 
     }
 }
 
-pub(crate) fn handle_select_field_multi_key(app: &mut App, key: KeyEvent, idx: usize) {
+pub(crate) fn handle_select_field_multi_key(app: &mut App, key: KeyEvent, field: FilterField) {
     if picker_common_key(app, key, false) {
         return;
     }
@@ -98,14 +107,14 @@ pub(crate) fn handle_select_field_multi_key(app: &mut App, key: KeyEvent, idx: u
                 .into_iter()
                 .filter_map(|i| app.picker.options.get(i).cloned())
                 .collect();
-            app.apply_multi_filter(idx, values);
+            app.apply_multi_filter(field, values);
             app.mode = Mode::FilterMenu;
         }
         _ => {}
     }
 }
 
-pub(crate) fn handle_calendar_key(app: &mut App, key: KeyEvent, idx: usize) {
+pub(crate) fn handle_calendar_key(app: &mut App, key: KeyEvent, field: FilterField) {
     match key.code {
         KeyCode::Esc | KeyCode::Char('q') => app.mode = Mode::FilterMenu,
         KeyCode::Left => {
@@ -164,7 +173,7 @@ pub(crate) fn handle_calendar_key(app: &mut App, key: KeyEvent, idx: usize) {
         }
         KeyCode::Enter => {
             let value = app.calendar_cursor.format("%Y-%m-%d").to_string();
-            app.apply_filter_input(InputKind::FilterField(idx), &value);
+            app.apply_filter_input(InputKind::FilterField(field), &value);
             app.mode = Mode::FilterMenu;
         }
         _ => {}
@@ -215,26 +224,26 @@ mod tests {
     #[test]
     fn select_picker_enter_noop_on_no_matches_but_closes_when_empty() {
         let mut app = picker_test_app();
-        app.mode = Mode::SelectField(1);
-        handle_select_field_key(&mut app, key(KeyCode::Char('z')), 1); // no matches
-        handle_select_field_key(&mut app, key(KeyCode::Enter), 1);
+        app.mode = Mode::SelectField(FilterField::Repo);
+        handle_select_field_key(&mut app, key(KeyCode::Char('z')), FilterField::Repo); // no matches
+        handle_select_field_key(&mut app, key(KeyCode::Enter), FilterField::Repo);
         assert_eq!(
             app.mode,
-            Mode::SelectField(1),
+            Mode::SelectField(FilterField::Repo),
             "Enter must not pick from nothing"
         );
 
         app.picker.start(Vec::new(), 0); // truly empty picker
-        handle_select_field_key(&mut app, key(KeyCode::Enter), 1);
+        handle_select_field_key(&mut app, key(KeyCode::Enter), FilterField::Repo);
         assert_eq!(app.mode, Mode::FilterMenu);
     }
 
     #[test]
     fn select_picker_enter_applies_filtered_pick() {
         let mut app = picker_test_app();
-        app.mode = Mode::SelectField(1); // repo filter field
-        handle_select_field_key(&mut app, key(KeyCode::Char('b')), 1);
-        handle_select_field_key(&mut app, key(KeyCode::Enter), 1);
+        app.mode = Mode::SelectField(FilterField::Repo); // repo filter field
+        handle_select_field_key(&mut app, key(KeyCode::Char('b')), FilterField::Repo);
+        handle_select_field_key(&mut app, key(KeyCode::Enter), FilterField::Repo);
         assert_eq!(app.filters.repo, "beta");
         assert_eq!(app.mode, Mode::FilterMenu);
     }
@@ -250,13 +259,13 @@ mod tests {
         );
         app.picker
             .start(vec!["low".into(), "high".into(), "urgent".into()], 0);
-        app.mode = Mode::SelectFieldMulti(4);
+        app.mode = Mode::SelectFieldMulti(FilterField::Priority);
 
-        handle_select_field_multi_key(&mut app, key(KeyCode::Char(' ')), 4); // low
-        handle_select_field_multi_key(&mut app, key(KeyCode::Down), 4);
-        handle_select_field_multi_key(&mut app, key(KeyCode::Down), 4);
-        handle_select_field_multi_key(&mut app, key(KeyCode::Char(' ')), 4); // urgent
-        handle_select_field_multi_key(&mut app, key(KeyCode::Enter), 4);
+        handle_select_field_multi_key(&mut app, key(KeyCode::Char(' ')), FilterField::Priority); // low
+        handle_select_field_multi_key(&mut app, key(KeyCode::Down), FilterField::Priority);
+        handle_select_field_multi_key(&mut app, key(KeyCode::Down), FilterField::Priority);
+        handle_select_field_multi_key(&mut app, key(KeyCode::Char(' ')), FilterField::Priority); // urgent
+        handle_select_field_multi_key(&mut app, key(KeyCode::Enter), FilterField::Priority);
 
         assert_eq!(app.filters.priority, vec!["low", "urgent"]);
         assert_eq!(app.mode, Mode::FilterMenu);
@@ -275,10 +284,10 @@ mod tests {
         app.picker
             .start(vec!["blocked".into(), "in-progress".into()], 0);
         app.picker.multi_selected = [0].into_iter().collect();
-        app.mode = Mode::SelectFieldMulti(5);
+        app.mode = Mode::SelectFieldMulti(FilterField::Status);
 
-        handle_select_field_multi_key(&mut app, key(KeyCode::Char(' ')), 5); // untoggle blocked
-        handle_select_field_multi_key(&mut app, key(KeyCode::Enter), 5);
+        handle_select_field_multi_key(&mut app, key(KeyCode::Char(' ')), FilterField::Status); // untoggle blocked
+        handle_select_field_multi_key(&mut app, key(KeyCode::Enter), FilterField::Status);
 
         assert!(app.filters.status.is_empty());
         assert_eq!(app.mode, Mode::FilterMenu);
@@ -293,17 +302,17 @@ mod tests {
         let (mut app, _id) = app_with_issue(&["P0", "bug"]);
         app.merge_label_ranks([("P0".to_string(), Some(4)), ("bug".to_string(), None)].into());
         app.mode = Mode::FilterMenu;
-        app.filter_menu_idx = 4;
+        app.filter_menu_field = FilterField::Priority;
 
         handle_filter_menu_key(&mut app, key(KeyCode::Enter));
-        assert_eq!(app.mode, Mode::SelectFieldMulti(4));
+        assert_eq!(app.mode, Mode::SelectFieldMulti(FilterField::Priority));
         assert_eq!(app.picker.options, vec!["P0".to_string()]);
-        handle_select_field_multi_key(&mut app, key(KeyCode::Char(' ')), 4);
-        handle_select_field_multi_key(&mut app, key(KeyCode::Enter), 4);
+        handle_select_field_multi_key(&mut app, key(KeyCode::Char(' ')), FilterField::Priority);
+        handle_select_field_multi_key(&mut app, key(KeyCode::Enter), FilterField::Priority);
         assert_eq!(app.filters.priority, vec!["P0"]);
 
         // Reopen: the current filter is pre-checked.
-        app.filter_menu_idx = 4;
+        app.filter_menu_field = FilterField::Priority;
         handle_filter_menu_key(&mut app, key(KeyCode::Enter));
         assert_eq!(
             app.picker.multi_selected,
@@ -324,10 +333,10 @@ mod tests {
         app.filters.priority = vec!["high".into()];
         app.picker.start(vec!["low".into(), "high".into()], 0);
         app.picker.multi_selected = [1].into_iter().collect();
-        app.mode = Mode::SelectFieldMulti(4);
+        app.mode = Mode::SelectFieldMulti(FilterField::Priority);
 
-        handle_select_field_multi_key(&mut app, key(KeyCode::Char(' ')), 4); // toggle low on
-        handle_select_field_multi_key(&mut app, key(KeyCode::Esc), 4);
+        handle_select_field_multi_key(&mut app, key(KeyCode::Char(' ')), FilterField::Priority); // toggle low on
+        handle_select_field_multi_key(&mut app, key(KeyCode::Esc), FilterField::Priority);
 
         assert_eq!(app.filters.priority, vec!["high"]);
         assert_eq!(app.mode, Mode::FilterMenu);

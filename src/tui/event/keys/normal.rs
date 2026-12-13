@@ -291,7 +291,7 @@ pub(crate) fn handle_normal_key(
         KeyCode::Char('F') => match app.focus {
             Focus::Detail if app.repo_view_showing() => app.open_run_filter_menu(),
             _ => {
-                app.filter_menu_idx = 0;
+                app.filter_menu_field = FilterField::Text;
                 app.mode = Mode::FilterMenu;
             }
         },

@@ -1,6 +1,5 @@
 use super::prelude::*;
 use super::widgets::label_color;
-use crate::tui::app::FILTER_FIELDS;
 use crate::tui::app::search::SemanticIndicator;
 use crate::tui::app::{Focus, InputKind, Row};
 use ratatui::widgets::ListState;
@@ -414,7 +413,7 @@ pub(super) fn draw_info_bar(f: &mut Frame, app: &App, t: &Theme, area: Rect) {
 pub(super) fn input_prompt(kind: InputKind) -> &'static str {
     match kind {
         InputKind::Search => "search",
-        InputKind::FilterField(idx) => FILTER_FIELDS[idx],
+        InputKind::FilterField(field) => field.label(),
         InputKind::Assignees => "assignees (comma-separated logins)",
         InputKind::Title => "title",
         InputKind::Org => "org/owner (Enter switches)",

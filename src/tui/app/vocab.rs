@@ -111,12 +111,18 @@ mod tests {
             "r",
             vec![issue("ann", &["x"], &["priority:high"])],
         )]);
-        assert_eq!(app.compute_select_options(2), vec!["\u{2014}", "x", "y"]);
         assert_eq!(
-            app.compute_select_options(3),
+            app.compute_select_options(FilterField::Assignee),
+            vec!["\u{2014}", "x", "y"]
+        );
+        assert_eq!(
+            app.compute_select_options(FilterField::Author),
             vec!["\u{2014}", "ann", "bob"]
         );
-        assert_eq!(app.compute_multi_options(4), vec!["low", "high"]);
+        assert_eq!(
+            app.compute_multi_options(FilterField::Priority),
+            vec!["low", "high"]
+        );
     }
 
     #[test]

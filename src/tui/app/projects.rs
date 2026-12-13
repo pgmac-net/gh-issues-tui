@@ -202,10 +202,10 @@ impl App {
             return;
         }
         let options = self.project_options();
-        let current = self.current_filter_value(PROJECT_FIELD);
+        let current = self.current_filter_value(FilterField::Project);
         let initial = options.iter().position(|v| v == &current).unwrap_or(0);
         self.picker.start(options, initial);
-        self.mode = Mode::SelectField(PROJECT_FIELD);
+        self.mode = Mode::SelectField(FilterField::Project);
     }
 
     /// The project picker's rows: `—` (no project), then each open project.
@@ -304,11 +304,12 @@ impl App {
         })
     }
 
-    /// The filter menu's rows, as `FILTER_FIELDS` indices: the project row
-    /// only when the provider can read projects.
-    pub fn filter_menu_rows(&self) -> Vec<usize> {
-        (0..FILTER_FIELDS.len())
-            .filter(|&i| i != PROJECT_FIELD || self.projects.supported)
+    /// The filter menu's rows, in order: the project row only when the
+    /// provider can read projects.
+    pub fn filter_menu_rows(&self) -> Vec<FilterField> {
+        FilterField::ALL
+            .into_iter()
+            .filter(|&f| f != FilterField::Project || self.projects.supported)
             .collect()
     }
 
@@ -318,14 +319,14 @@ impl App {
         let rows = self.filter_menu_rows();
         let at = rows
             .iter()
-            .position(|&i| i == self.filter_menu_idx)
+            .position(|&f| f == self.filter_menu_field)
             .unwrap_or(0);
         let next = if down {
             (at + 1) % rows.len()
         } else {
             (at + rows.len() - 1) % rows.len()
         };
-        self.filter_menu_idx = rows[next];
+        self.filter_menu_field = rows[next];
     }
 }
 
@@ -495,7 +496,7 @@ mod tests {
         assert_eq!(a.mode, Mode::FilterMenu);
         assert_eq!(a.project_work(), vec![ProjectWork::List]);
         a.apply_project_list("org", Ok(vec![sre()]));
-        assert_eq!(a.mode, Mode::SelectField(PROJECT_FIELD));
+        assert_eq!(a.mode, Mode::SelectField(FilterField::Project));
         assert_eq!(
             a.picker.options,
             vec!["\u{2014}".to_string(), "SRE Harness (#2)".to_string()]
@@ -516,14 +517,14 @@ mod tests {
     #[test]
     fn the_project_row_is_hidden_without_support() {
         let mut a = app();
-        assert!(a.filter_menu_rows().contains(&PROJECT_FIELD));
+        assert!(a.filter_menu_rows().contains(&FilterField::Project));
         a.projects.supported = false;
-        assert!(!a.filter_menu_rows().contains(&PROJECT_FIELD));
-        a.filter_menu_idx = PROJECT_FIELD - 1;
+        assert!(!a.filter_menu_rows().contains(&FilterField::Project));
+        a.filter_menu_field = FilterField::ClosedBefore;
         a.filter_menu_step(true);
-        assert_eq!(a.filter_menu_idx, FILTER_HIDE_EMPTY_IDX);
+        assert_eq!(a.filter_menu_field, FilterField::HideEmpty);
         a.filter_menu_step(false);
-        assert_eq!(a.filter_menu_idx, PROJECT_FIELD - 1);
+        assert_eq!(a.filter_menu_field, FilterField::ClosedBefore);
     }
 
     #[test]

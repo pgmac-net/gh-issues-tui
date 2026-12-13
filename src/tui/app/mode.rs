@@ -55,31 +55,100 @@ pub enum ContextRef {
     Outside { entry: usize, child: usize },
 }
 
-/// The filter-editor fields, in display order.
-pub const FILTER_FIELDS: &[&str] = &[
-    "text",
-    "repo",
-    "assignee",
-    "author",
-    "priority",
-    "status",
-    "created after (YYYY-MM-DD)",
-    "created before",
-    "updated after",
-    "updated before",
-    "closed after",
-    "closed before",
-    "project",
-    "hide empty repos",
-];
+/// A row of the filter editor (#290). Every site that gives a row meaning
+/// matches on this exhaustively, so a new row is a compile error until each
+/// one handles it. Never index the rows by number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FilterField {
+    Text,
+    Repo,
+    Assignee,
+    Author,
+    Priority,
+    Status,
+    CreatedAfter,
+    CreatedBefore,
+    UpdatedAfter,
+    UpdatedBefore,
+    ClosedAfter,
+    ClosedBefore,
+    /// Hidden when the provider cannot read projects (#286); Enter opens a
+    /// picker of the org's projects.
+    Project,
+    /// Flipped in place on Enter rather than opening an input or picker.
+    HideEmpty,
+}
 
-/// Index of the "project" row in `FILTER_FIELDS` (#286). Hidden when the
-/// provider cannot read projects; Enter opens a picker of the org's projects.
-pub const PROJECT_FIELD: usize = 12;
+/// How a filter row is edited.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FieldKind {
+    /// A single-line text input.
+    Text,
+    /// A single-select picker with a `—` (no filter) row.
+    Select,
+    /// A multi-select picker; several values OR together.
+    Multi,
+    /// The calendar date picker.
+    Calendar,
+    /// Flipped in place.
+    Toggle,
+}
 
-/// Index of the "hide empty repos" toggle row in `FILTER_FIELDS` — it is
-/// flipped in place on Enter rather than opening an input or picker.
-pub const FILTER_HIDE_EMPTY_IDX: usize = FILTER_FIELDS.len() - 1;
+impl FilterField {
+    /// Every row, in display order.
+    pub const ALL: [FilterField; 14] = [
+        FilterField::Text,
+        FilterField::Repo,
+        FilterField::Assignee,
+        FilterField::Author,
+        FilterField::Priority,
+        FilterField::Status,
+        FilterField::CreatedAfter,
+        FilterField::CreatedBefore,
+        FilterField::UpdatedAfter,
+        FilterField::UpdatedBefore,
+        FilterField::ClosedAfter,
+        FilterField::ClosedBefore,
+        FilterField::Project,
+        FilterField::HideEmpty,
+    ];
+
+    /// The row's name in the menu and its popups.
+    pub fn label(self) -> &'static str {
+        match self {
+            FilterField::Text => "text",
+            FilterField::Repo => "repo",
+            FilterField::Assignee => "assignee",
+            FilterField::Author => "author",
+            FilterField::Priority => "priority",
+            FilterField::Status => "status",
+            FilterField::CreatedAfter => "created after (YYYY-MM-DD)",
+            FilterField::CreatedBefore => "created before",
+            FilterField::UpdatedAfter => "updated after",
+            FilterField::UpdatedBefore => "updated before",
+            FilterField::ClosedAfter => "closed after",
+            FilterField::ClosedBefore => "closed before",
+            FilterField::Project => "project",
+            FilterField::HideEmpty => "hide empty repos",
+        }
+    }
+
+    pub fn kind(self) -> FieldKind {
+        match self {
+            FilterField::Text => FieldKind::Text,
+            FilterField::Repo | FilterField::Assignee | FilterField::Author => FieldKind::Select,
+            FilterField::Project => FieldKind::Select,
+            FilterField::Priority | FilterField::Status => FieldKind::Multi,
+            FilterField::CreatedAfter
+            | FilterField::CreatedBefore
+            | FilterField::UpdatedAfter
+            | FilterField::UpdatedBefore
+            | FilterField::ClosedAfter
+            | FilterField::ClosedBefore => FieldKind::Calendar,
+            FilterField::HideEmpty => FieldKind::Toggle,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
@@ -89,11 +158,11 @@ pub enum Mode {
     /// Filter editor list.
     FilterMenu,
     /// Picking from a list of values for a filter field.
-    SelectField(usize),
+    SelectField(FilterField),
     /// Multi-select picker (Space toggles) for a filter field.
-    SelectFieldMulti(usize),
+    SelectFieldMulti(FilterField),
     /// Calendar date picker.
-    Calendar(usize),
+    Calendar(FilterField),
     /// Confirmation popup for close/reopen.
     ConfirmState,
     /// New-issue form: single inline form, `Tab`/`Shift+Tab` moves between
@@ -157,7 +226,7 @@ pub enum HarnessConfirm {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InputKind {
     Search,
-    FilterField(usize),
+    FilterField(FilterField),
     Assignees,
     Title,
     /// Switch the org/owner being browsed.

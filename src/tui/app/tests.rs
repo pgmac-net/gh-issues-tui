@@ -390,13 +390,13 @@ fn filtering_to_single_repo_expands_it() {
     assert_eq!(app.visible_issue_count(), 0);
 
     // Repo filter leaving one visible group expands it.
-    app.apply_filter_input(InputKind::FilterField(1), "beta");
+    app.apply_filter_input(InputKind::FilterField(FilterField::Repo), "beta");
     assert_eq!(app.visible_issue_count(), 1);
     assert!(!app.collapsed.contains("beta"));
 
     // Text search narrowing to one group expands too.
     app.set_all_collapsed(true);
-    app.apply_filter_input(InputKind::FilterField(1), "");
+    app.apply_filter_input(InputKind::FilterField(FilterField::Repo), "");
     app.apply_filter_input(InputKind::Search, "docs");
     assert_eq!(app.visible_issue_count(), 1); // beta's "docs fix"
 }
@@ -406,7 +406,7 @@ fn filtering_to_multiple_repos_keeps_them_folded() {
     let mut app = two_repo_app();
     app.set_all_collapsed(true);
     // "a" substring-matches both alpha and beta — no auto-expand.
-    app.apply_filter_input(InputKind::FilterField(1), "a");
+    app.apply_filter_input(InputKind::FilterField(FilterField::Repo), "a");
     assert_eq!(app.visible_issue_count(), 0);
     assert_eq!(app.rows.len(), 2); // two folded headers
 }
@@ -415,7 +415,7 @@ fn filtering_to_multiple_repos_keeps_them_folded() {
 fn manual_collapse_sticks_until_filters_change_again() {
     let mut app = two_repo_app();
     app.set_all_collapsed(true);
-    app.apply_filter_input(InputKind::FilterField(1), "beta");
+    app.apply_filter_input(InputKind::FilterField(FilterField::Repo), "beta");
     assert_eq!(app.visible_issue_count(), 1); // auto-expanded
 
     app.selected = 0;
@@ -826,27 +826,39 @@ fn selected_short_ref_custom_format() {
 #[test]
 fn filter_input_round_trip() {
     let mut app = two_repo_app();
-    app.apply_filter_input(InputKind::FilterField(4), "2026-06-03");
-    assert_eq!(app.current_filter_value(4), "2026-06-03");
-    app.apply_filter_input(InputKind::FilterField(4), "");
-    assert_eq!(app.current_filter_value(4), "");
+    app.apply_filter_input(InputKind::FilterField(FilterField::Priority), "2026-06-03");
+    assert_eq!(
+        app.current_filter_value(FilterField::Priority),
+        "2026-06-03"
+    );
+    app.apply_filter_input(InputKind::FilterField(FilterField::Priority), "");
+    assert_eq!(app.current_filter_value(FilterField::Priority), "");
 }
 
 #[test]
 fn filter_input_priority_parses_comma_list() {
     let mut app = two_repo_app();
-    app.apply_filter_input(InputKind::FilterField(4), "high, urgent, ,");
+    app.apply_filter_input(
+        InputKind::FilterField(FilterField::Priority),
+        "high, urgent, ,",
+    );
     assert_eq!(app.filters.priority, vec!["high", "urgent"]);
-    assert_eq!(app.current_filter_value(4), "high, urgent");
+    assert_eq!(
+        app.current_filter_value(FilterField::Priority),
+        "high, urgent"
+    );
 }
 
 #[test]
 fn apply_multi_filter_sets_and_clears() {
     let mut app = two_repo_app();
-    app.apply_multi_filter(5, vec!["blocked".into(), "in-progress".into()]);
+    app.apply_multi_filter(
+        FilterField::Status,
+        vec!["blocked".into(), "in-progress".into()],
+    );
     assert_eq!(app.filters.status, vec!["blocked", "in-progress"]);
     assert!(app.filters.is_active());
-    app.apply_multi_filter(5, Vec::new());
+    app.apply_multi_filter(FilterField::Status, Vec::new());
     assert!(app.filters.status.is_empty());
     assert!(!app.filters.is_active());
 }
@@ -1244,7 +1256,7 @@ fn label_filter_matches_is_case_insensitive() {
 #[test]
 fn compute_repo_options() {
     let app = two_repo_app();
-    let opts = app.compute_select_options(1);
+    let opts = app.compute_select_options(FilterField::Repo);
     assert_eq!(opts.len(), 3);
     assert_eq!(opts[0], "\u{2014}");
     assert!(opts.contains(&"alpha".to_string()));
@@ -1262,7 +1274,7 @@ fn compute_assignee_options() {
         repo_url: "u".into(),
         issues: vec![a, b],
     }]);
-    let opts = app.compute_select_options(2);
+    let opts = app.compute_select_options(FilterField::Assignee);
     assert_eq!(opts[0], "\u{2014}");
     assert!(opts.contains(&"alice".to_string()));
     assert!(opts.contains(&"bob".to_string()));
@@ -1280,7 +1292,7 @@ fn compute_author_options() {
         repo_url: "u".into(),
         issues: vec![a, b],
     }]);
-    let opts = app.compute_select_options(3);
+    let opts = app.compute_select_options(FilterField::Author);
     assert_eq!(opts[0], "\u{2014}");
     assert!(opts.contains(&"pgmac".to_string()));
     assert!(opts.contains(&"someone".to_string()));
@@ -1307,7 +1319,7 @@ fn compute_priority_options() {
         issues: vec![a, b],
     }]);
     // Multi-select options: no "—" row, rank-ordered low → urgent.
-    let opts = app.compute_multi_options(4);
+    let opts = app.compute_multi_options(FilterField::Priority);
     assert_eq!(opts, vec!["low".to_string(), "high".to_string()]);
 }
 
@@ -1328,7 +1340,7 @@ fn compute_priority_options_rank_order_unknown_last() {
         issues: vec![a],
     }]);
     assert_eq!(
-        app.compute_multi_options(4),
+        app.compute_multi_options(FilterField::Priority),
         vec!["medium".to_string(), "urgent".to_string(), "P1".to_string()]
     );
 }
@@ -1346,14 +1358,14 @@ fn compute_status_options() {
         repo_url: "u".into(),
         issues: vec![a],
     }]);
-    let opts = app.compute_multi_options(5);
+    let opts = app.compute_multi_options(FilterField::Status);
     assert_eq!(opts, vec!["needs-review".to_string()]);
 }
 
 #[test]
 fn compute_multi_options_empty_when_no_label_match() {
     let app = two_repo_app();
-    assert!(app.compute_multi_options(4).is_empty());
+    assert!(app.compute_multi_options(FilterField::Priority).is_empty());
 }
 
 #[test]
@@ -1391,23 +1403,21 @@ fn label_values_handles_mixed_case_prefix() {
         repo_url: "u".into(),
         issues: vec![a],
     }]);
-    let opts = app.compute_multi_options(4);
+    let opts = app.compute_multi_options(FilterField::Priority);
     assert_eq!(opts, vec!["High".to_string()]);
 }
 
 #[test]
-fn is_select_field_returns_correct_bool() {
-    assert!(!App::is_select_field(0)); // text
-    assert!(App::is_select_field(1)); // repo
-    assert!(App::is_select_field(2)); // assignee
-    assert!(App::is_select_field(3)); // author
-    assert!(!App::is_select_field(4)); // priority is multi now
-    assert!(!App::is_select_field(5)); // status is multi now
-    assert!(!App::is_select_field(6)); // created after
-    assert!(!App::is_multi_select_field(3)); // author
-    assert!(App::is_multi_select_field(4)); // priority
-    assert!(App::is_multi_select_field(5)); // status
-    assert!(!App::is_multi_select_field(6)); // created after
+fn every_filter_field_has_its_kind() {
+    use FieldKind::*;
+    let kinds: Vec<FieldKind> = FilterField::ALL.iter().map(|f| f.kind()).collect();
+    assert_eq!(
+        kinds,
+        [
+            Text, Select, Select, Select, Multi, Multi, Calendar, Calendar, Calendar, Calendar,
+            Calendar, Calendar, Select, Toggle
+        ]
+    );
 }
 
 #[test]
@@ -2192,9 +2202,9 @@ fn filters_active_only_on_hide_empty_deviation() {
 #[test]
 fn hide_empty_row_shows_yes_no_in_filter_menu() {
     let mut app = two_repo_app();
-    assert_eq!(app.current_filter_value(FILTER_HIDE_EMPTY_IDX), "yes");
+    assert_eq!(app.current_filter_value(FilterField::HideEmpty), "yes");
     app.toggle_hide_empty();
-    assert_eq!(app.current_filter_value(FILTER_HIDE_EMPTY_IDX), "no");
+    assert_eq!(app.current_filter_value(FilterField::HideEmpty), "no");
 }
 
 #[test]
@@ -2974,7 +2984,7 @@ fn filter_picker_interleaves_inferred_labels_by_rank_convention_first_on_a_tie()
     app.merge_label_ranks([("P3".to_string(), Some(1))].into());
 
     assert_eq!(
-        app.compute_multi_options(4),
+        app.compute_multi_options(FilterField::Priority),
         vec!["low", "P3", "medium", "P2", "high", "P1", "urgent", "P0"],
         "one low-to-urgent scale; on an equal rank the convention value leads"
     );
@@ -2986,7 +2996,7 @@ fn filter_picker_is_unchanged_when_no_ranks_have_resolved() {
     // appear, and the convention entries keep today's order.
     let app = mixed_convention_app(&[]);
     assert_eq!(
-        app.compute_multi_options(4),
+        app.compute_multi_options(FilterField::Priority),
         vec!["low", "medium", "high", "urgent"]
     );
 }
@@ -2997,7 +3007,7 @@ fn filter_picker_is_not_gated_on_any_repo_using_the_convention() {
     // ranked labels listed — the gate guards the p-picker's write, and this
     // list is read-only and org-wide.
     let app = mixed_convention_app(P_SCALE);
-    let opts = app.compute_multi_options(4);
+    let opts = app.compute_multi_options(FilterField::Priority);
     for label in ["P0", "P1", "P2"] {
         assert!(opts.iter().any(|o| o == label), "{label} missing: {opts:?}");
     }
@@ -3007,7 +3017,11 @@ fn filter_picker_is_not_gated_on_any_repo_using_the_convention() {
 #[test]
 fn a_label_answered_as_not_priority_never_appears() {
     let app = mixed_convention_app(P_SCALE);
-    assert!(!app.compute_multi_options(4).iter().any(|o| o == "bug"));
+    assert!(
+        !app.compute_multi_options(FilterField::Priority)
+            .iter()
+            .any(|o| o == "bug")
+    );
 }
 
 #[test]
@@ -3030,7 +3044,7 @@ fn a_convention_value_and_a_bare_label_of_the_same_text_are_one_entry() {
     app.merge_label_ranks([("P1".to_string(), Some(3))].into());
 
     assert_eq!(
-        app.compute_multi_options(4),
+        app.compute_multi_options(FilterField::Priority),
         vec!["P1", "urgent"],
         "one entry, ordered at the inferred rank 3 rather than dropped last"
     );
@@ -3045,7 +3059,10 @@ fn an_unrecognised_convention_value_stays_last_when_inference_has_no_opinion() {
         &["priority:urgent", "priority:medium", "priority:P1"],
     )]));
     app.merge_label_ranks([("bug".to_string(), None)].into());
-    assert_eq!(app.compute_multi_options(4), vec!["medium", "urgent", "P1"]);
+    assert_eq!(
+        app.compute_multi_options(FilterField::Priority),
+        vec!["medium", "urgent", "P1"]
+    );
 }
 
 #[test]
@@ -3067,7 +3084,10 @@ fn a_recognised_convention_value_keeps_its_rank_over_an_inferred_one() {
         },
     ]);
     app.merge_label_ranks([("low".to_string(), Some(4))].into());
-    assert_eq!(app.compute_multi_options(4), vec!["low", "medium"]);
+    assert_eq!(
+        app.compute_multi_options(FilterField::Priority),
+        vec!["low", "medium"]
+    );
 }
 
 #[test]
@@ -3075,7 +3095,7 @@ fn selecting_an_inferred_label_filters_to_the_issues_carrying_it() {
     // AC2. Matching already compares label names directly; this pins that the
     // picker's value round-trips through it.
     let mut app = mixed_convention_app(P_SCALE);
-    app.apply_multi_filter(4, vec!["P0".into()]);
+    app.apply_multi_filter(FilterField::Priority, vec!["P0".into()]);
 
     let visible: Vec<u64> = app
         .rows
@@ -3630,7 +3650,7 @@ fn a_failure_latches_off_and_keeps_substring_results() {
 /// clear stale hits and both can trigger a search. The ticket named only `/`.
 #[test]
 fn both_text_entry_points_clear_hits_and_can_search() {
-    for kind in [InputKind::Search, InputKind::FilterField(0)] {
+    for kind in [InputKind::Search, InputKind::FilterField(FilterField::Text)] {
         let mut app = search_app();
         app.filters.semantic_hits = hit_ids(&["I_1"]);
         app.apply_filter_input(kind, QUERY);
@@ -3847,23 +3867,32 @@ fn f1_context_picks_the_page_for_where_you_are() {
         HelpTopic::Search
     );
     assert_eq!(
-        at(&mut app, Mode::Input(InputKind::FilterField(0))),
+        at(
+            &mut app,
+            Mode::Input(InputKind::FilterField(FilterField::Text))
+        ),
         HelpTopic::Search
     );
-    app.filter_menu_idx = 0;
+    app.filter_menu_field = FilterField::Text;
     assert_eq!(at(&mut app, Mode::FilterMenu), HelpTopic::Search);
 
     // The filter editor's priority field and the priority pickers.
-    app.filter_menu_idx = 4;
+    app.filter_menu_field = FilterField::Priority;
     assert_eq!(at(&mut app, Mode::FilterMenu), HelpTopic::Priority);
-    assert_eq!(at(&mut app, Mode::SelectFieldMulti(4)), HelpTopic::Priority);
+    assert_eq!(
+        at(&mut app, Mode::SelectFieldMulti(FilterField::Priority)),
+        HelpTopic::Priority
+    );
     assert_eq!(at(&mut app, Mode::PrioritySet), HelpTopic::Priority);
     assert_eq!(at(&mut app, Mode::ConfirmPriority), HelpTopic::Priority);
 
     // Everything else falls back to the keys.
-    app.filter_menu_idx = 2;
+    app.filter_menu_field = FilterField::Assignee;
     assert_eq!(at(&mut app, Mode::FilterMenu), HelpTopic::Keys);
-    assert_eq!(at(&mut app, Mode::SelectFieldMulti(2)), HelpTopic::Keys);
+    assert_eq!(
+        at(&mut app, Mode::SelectFieldMulti(FilterField::Assignee)),
+        HelpTopic::Keys
+    );
     assert_eq!(at(&mut app, Mode::Input(InputKind::Title)), HelpTopic::Keys);
     assert_eq!(at(&mut app, Mode::ConfirmState), HelpTopic::Keys);
     assert_eq!(at(&mut app, Mode::CommentEditor), HelpTopic::Keys);
@@ -3873,8 +3902,8 @@ fn f1_context_picks_the_page_for_where_you_are() {
 /// rows are reordered, rather than help silently opening the wrong page.
 #[test]
 fn the_context_table_still_points_at_the_right_filter_rows() {
-    assert_eq!(FILTER_FIELDS[0], "text");
-    assert_eq!(FILTER_FIELDS[4], "priority");
+    assert_eq!(FilterField::ALL[0].label(), "text");
+    assert_eq!(FilterField::ALL[4].label(), "priority");
 }
 
 /// Closing returns to the exact mode help was opened from, so `F1` in the

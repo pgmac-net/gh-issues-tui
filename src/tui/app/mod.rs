@@ -122,7 +122,7 @@ pub struct App {
     pub detail: DetailState,
     pub mode: Mode,
     pub input: InputState,
-    pub filter_menu_idx: usize,
+    pub filter_menu_field: FilterField,
     /// The option-picker popup's state, for every mode that shows one.
     pub picker: PickerState,
     /// A move committed from `Mode::MovePicker`, awaiting confirmation.
@@ -273,7 +273,7 @@ impl App {
             detail: DetailState::default(),
             mode: Mode::Normal,
             input: InputState::default(),
-            filter_menu_idx: 0,
+            filter_menu_field: FilterField::Text,
             picker: PickerState::default(),
             pending_move: None,
             pending_priority: None,

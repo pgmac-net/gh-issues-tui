@@ -3,7 +3,7 @@ use super::prelude::*;
 use super::widgets::centered;
 use crate::provider::types::priority_rank_word;
 use crate::tui::app::{
-    ConfirmChoice, FILTER_FIELDS, HarnessConfirm, INPUT_POPUP_WIDTH, ISSUE_FORM_FIELDS, InputKind,
+    ConfirmChoice, FilterField, HarnessConfirm, INPUT_POPUP_WIDTH, ISSUE_FORM_FIELDS, InputKind,
     input_popup_width, input_scroll_skip,
 };
 use chrono::{Datelike, NaiveDate};
@@ -183,10 +183,10 @@ pub(super) fn draw_filter_menu(f: &mut Frame, app: &App, t: &Theme) {
     f.render_widget(Clear, area);
     let items: Vec<ListItem> = rows
         .into_iter()
-        .map(|i| {
-            let name = FILTER_FIELDS[i];
-            let value = app.current_filter_value(i);
-            let style = if i == app.filter_menu_idx {
+        .map(|field| {
+            let name = field.label();
+            let value = app.current_filter_value(field);
+            let style = if field == app.filter_menu_field {
                 Style::default().bg(t.selected_bg)
             } else {
                 Style::default()
@@ -325,8 +325,8 @@ impl PickerSpec {
     }
 
     /// Picker for a filter field (`Mode::SelectField` / `SelectFieldMulti`).
-    pub(super) fn filter_field(idx: usize, multi: bool) -> Self {
-        let field_name = FILTER_FIELDS[idx];
+    pub(super) fn filter_field(field: FilterField, multi: bool) -> Self {
+        let field_name = field.label();
         let hint = if multi {
             "type filters · Space toggles · Enter accepts"
         } else {
@@ -479,8 +479,8 @@ pub(super) fn cursor_spans(text: &str, cursor: usize) -> Vec<Span<'static>> {
     ]
 }
 
-pub(super) fn draw_calendar_popup(f: &mut Frame, app: &App, t: &Theme, idx: usize) {
-    let field_name = FILTER_FIELDS[idx];
+pub(super) fn draw_calendar_popup(f: &mut Frame, app: &App, t: &Theme, field: FilterField) {
+    let field_name = field.label();
     let cursor = app.calendar_cursor;
 
     let first = NaiveDate::from_ymd_opt(cursor.year(), cursor.month(), 1).unwrap();
@@ -966,12 +966,12 @@ mod tests {
 
     #[test]
     fn golden_filter_select_popup() {
-        let app = picker_app(Mode::SelectField(1));
+        let app = picker_app(Mode::SelectField(FilterField::Repo));
         let popup = popup_box(&render_app(&app, 100, 30));
 
         assert_eq!(popup.width, 50, "filter select popup width");
         let text = popup.text();
-        // Field name comes from FILTER_FIELDS[1].
+        // Field name comes from FilterField::Repo.label().
         assert!(
             text.contains("select repo (type to filter · Enter picks"),
             "title missing: {text}"
@@ -985,7 +985,7 @@ mod tests {
 
     #[test]
     fn golden_filter_select_multi_popup() {
-        let mut app = picker_app(Mode::SelectFieldMulti(4));
+        let mut app = picker_app(Mode::SelectFieldMulti(FilterField::Priority));
         app.picker.multi_selected.insert(2); // "beta"
         let popup = popup_box(&render_app(&app, 100, 30));
 
@@ -1039,7 +1039,7 @@ mod tests {
     fn golden_priority_filter_popup_lists_an_inferred_label_without_a_rank_word() {
         use crate::provider::types::{Label, RepoIssues};
 
-        let mut app = picker_app(Mode::SelectFieldMulti(4));
+        let mut app = picker_app(Mode::SelectFieldMulti(FilterField::Priority));
         app.set_data(vec![RepoIssues {
             repo: "r".into(),
             repo_url: "u".into(),
@@ -1055,7 +1055,7 @@ mod tests {
             ])],
         }]);
         app.merge_label_ranks([("P0".to_string(), Some(4))].into());
-        let options = app.compute_multi_options(4);
+        let options = app.compute_multi_options(FilterField::Priority);
         app.picker.start(options, 0);
         let text = popup_box(&render_app(&app, 100, 30)).text();
 
@@ -1193,7 +1193,11 @@ mod tests {
     /// per option plus the two border rows.
     #[test]
     fn golden_picker_is_centred_and_sized_to_content() {
-        let popup = popup_box(&render_app(&picker_app(Mode::SelectField(1)), 100, 30));
+        let popup = popup_box(&render_app(
+            &picker_app(Mode::SelectField(FilterField::Repo)),
+            100,
+            30,
+        ));
         // 4 options + 2 borders.
         assert_eq!(popup.height, 6, "picker height");
         assert_eq!(popup.width, 50, "picker width");
@@ -1208,7 +1212,7 @@ mod tests {
     fn golden_picker_titles_clip_at_the_border() {
         let cases = [
             (
-                Mode::SelectField(1),
+                Mode::SelectField(FilterField::Repo),
                 "┌ select repo (type to filter · Enter picks · Esc┐",
             ),
             (
@@ -1232,7 +1236,7 @@ mod tests {
 
     #[test]
     fn golden_picker_type_ahead_filter_row() {
-        let mut app = picker_app(Mode::SelectField(1));
+        let mut app = picker_app(Mode::SelectField(FilterField::Repo));
         app.picker.filter_push('a');
         app.picker.filter_push('l');
         let popup = popup_box(&render_app(&app, 100, 30));
@@ -1247,14 +1251,14 @@ mod tests {
     fn golden_picker_reports_empty_and_no_match_distinctly() {
         let mut empty = test_app();
         empty.picker.start(vec![], 0);
-        empty.mode = Mode::SelectField(1);
+        empty.mode = Mode::SelectField(FilterField::Repo);
         assert!(
             popup_box(&render_app(&empty, 100, 30))
                 .text()
                 .contains("nothing available")
         );
 
-        let mut no_match = picker_app(Mode::SelectField(1));
+        let mut no_match = picker_app(Mode::SelectField(FilterField::Repo));
         no_match.picker.filter_push('z');
         assert!(
             popup_box(&render_app(&no_match, 100, 30))
