@@ -61,6 +61,13 @@ pub async fn load(
     Ok(complete(client, prs, hidden, known).await)
 }
 
+/// Read one known pull request's runs (#289): a project PR row, which needs
+/// no issue to find it, so `linked_prs` is never asked.
+pub async fn load_pr(client: &dyn CiProvider, pr: LinkedPr, known: &Known) -> RunsUpdate {
+    let prs = read_runs(client, vec![pr]).await;
+    complete(client, prs, 0, known).await
+}
+
 /// Re-read the runs of open PRs. Merged PRs keep what they have: nothing polls
 /// them.
 pub async fn poll(

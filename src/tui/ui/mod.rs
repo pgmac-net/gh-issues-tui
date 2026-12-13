@@ -11,6 +11,7 @@ mod help;
 mod list;
 mod popups;
 mod pr;
+mod project_pr;
 mod repo_runs;
 mod runs;
 mod widgets;

@@ -60,6 +60,10 @@ pub struct ProjectState {
     /// The project whose items are being fetched, so one is never asked for
     /// twice at once.
     pub items_in_flight: Option<u64>,
+    /// A saved PR selection (#289) whose row needs the project's items, and
+    /// whether the detail pane was open on it: applied when they land, since
+    /// the first data load may beat them.
+    pub resume_pr: Option<(String, bool)>,
 }
 
 impl ProjectState {
@@ -177,6 +181,12 @@ impl App {
         self.rebuild_rows();
         self.expand_single_visible();
         self.reselect(key);
+        if let Some((id, open)) = self.projects.resume_pr.take() {
+            self.reselect(Some(id));
+            if open && self.selected_project_pr().is_some() && !self.detail.open {
+                self.open_detail();
+            }
+        }
     }
 
     /// Enter on the filter menu's project row: the picker, or a fetch of the
@@ -258,11 +268,26 @@ impl App {
             .flat_map(|r| &r.issues)
             .filter(|i| items.issues.contains_key(&i.id))
             .count();
-        Some(format!(
-            "project: {} · {loaded} of {} loaded",
+        // Issues loaded of the issues it holds; its PRs apart (#289), never
+        // counted as issues; and what is neither, only when there is any.
+        let mut out = format!(
+            "project: {} · {loaded} of {} issues",
             p.project.title,
-            items.total()
-        ))
+            items.issues.len()
+        );
+        match items.prs.len() {
+            0 => {}
+            1 => out.push_str(" · 1 PR"),
+            n => out.push_str(&format!(" · {n} PRs")),
+        }
+        let elsewhere = self.prs_elsewhere();
+        if elsewhere > 0 {
+            out.push_str(&format!(" ({elsewhere} elsewhere)"));
+        }
+        if items.other > 0 {
+            out.push_str(&format!(" · {} other", items.other));
+        }
+        Some(out)
     }
 
     /// The detail pane's project line for the selected issue, while a
@@ -352,6 +377,7 @@ mod tests {
             .collect(),
             other: 5,
             statuses: vec!["Backlog".into(), "In Progress".into(), "Done".into()],
+            prs: Vec::new(),
         }
     }
 
@@ -397,10 +423,11 @@ mod tests {
         filtered(&mut a);
         a.project_work();
         a.apply_project_items("org", 2, Ok(items()));
-        // Two issues loaded of 2 issues + 5 other items.
+        // Two issues loaded of 2, and 5 items that are neither (#289: PRs
+        // are counted apart, drafts and hidden items as other).
         assert_eq!(
             a.project_indicator().as_deref(),
-            Some("project: SRE Harness · 2 of 7 loaded")
+            Some("project: SRE Harness · 2 of 2 issues · 5 other")
         );
     }
 

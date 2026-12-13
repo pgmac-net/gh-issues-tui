@@ -56,6 +56,9 @@ impl App {
                     RefreshTarget::Repo(r.repo.clone())
                 })
             }
+            // A project PR (#289) comes from the project's items, which the
+            // filtered refresh rereads.
+            Some(Row::ProjectPr { .. }) => RefreshTarget::Filtered,
             // A Status group spans repos (#288): the filtered scope, which
             // refreshes the project's items too.
             Some(Row::StatusHeader { .. }) | None => RefreshTarget::Filtered,

@@ -19,13 +19,15 @@ use serde::{Deserialize, Serialize};
 /// Bump when a field's meaning changes. An older file is then ignored.
 pub const VERSION: u32 = 1;
 
-/// What was selected: an issue by id, a repo's header by name, or a project
-/// Status group's header by its key (#288; `""` is No status).
+/// What was selected: an issue by id, a repo's header by name, a project
+/// Status group's header by its key (#288; `""` is No status), or a
+/// project's pull request by its node id (#289).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Selected {
     Issue(String),
     Repo(String),
     Status(String),
+    Pr(String),
 }
 
 /// The filters worth resuming. Semantic-search hits are session state and are

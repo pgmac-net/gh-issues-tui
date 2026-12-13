@@ -100,11 +100,13 @@ Terms used across this repo's code and docs.
 
 **Project**: a GitHub ProjectV2 an org or user owns, addressed by its number (`SRE Harness (#2)`). A Linear project would be one too. *Avoid*: using it for a Jira project, which this app treats as a repo (a group in the list).
 
-**Project item**: one entry in a project: an issue, a pull request, or a draft. Only issue items can match a list row; the rest are counted, not shown.
+**Project item**: one entry in a project: an issue, a pull request, or a draft. Issue items match list rows, and pull request items are *project PRs* (#289); drafts are counted, not shown.
 
 **Project status**: an item's value for the project's `Status` single-select field (`Backlog`, `Done`). Shown as a badge only while the project filter is on. *Avoid*: "status" alone, which is the `status:*` label filter.
 
 **Project filter**: the filter editor's `project` row: only issues the project holds pass. A narrowing filter over the loaded list; it never fetches issues to find items the list lacks. Its membership comes from the project's own items, fetched apart from the issue list.
+
+**Project PR** (#289): a pull request item of the project filter's project, drawn as a read-only row (`Row::ProjectPr`) after its group's issues and never counted as an issue. Its pane is its runs. *Avoid*: "linked PR", which is a PR found through an issue.
 
 **Board view** (#288): the list grouped by project status instead of repo, toggled with `v` while a project filter is on (`App.board`; `board_active()` says whether it is in effect). *Avoid*: "board" for GitHub's own board layout, which this only mirrors.
 

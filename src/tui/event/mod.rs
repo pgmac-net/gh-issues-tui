@@ -366,6 +366,7 @@ async fn event_loop(
         // Entering, leaving or moving between repo headers (#266): once per
         // pass, so every way the selection or the pane changes is covered.
         app.repo_runs_follow(std::time::Instant::now());
+        app.runs_retarget(std::time::Instant::now());
         if redraw {
             terminal.draw(|f| ui::draw(f, &app, &theme, &registry))?;
         }
@@ -1492,7 +1493,10 @@ mod tests {
                     issue_idx,
                     ..
                 } => app.repos[*repo_idx].issues[*issue_idx].id == "I_1",
-                Row::RepoHeader { .. } | Row::StatusHeader { .. } | Row::Context { .. } => false,
+                Row::RepoHeader { .. }
+                | Row::StatusHeader { .. }
+                | Row::ProjectPr { .. }
+                | Row::Context { .. } => false,
             })
             .expect("I_1 must be a row");
         app.detail.open = true;

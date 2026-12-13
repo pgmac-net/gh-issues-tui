@@ -13,6 +13,12 @@ pub enum Row {
     StatusHeader {
         group: usize,
     },
+    /// A project's pull request (#289, ADR 0015): an index into the project
+    /// filter's `ProjectItems.prs`. Read-only, never counted as an issue, and
+    /// drawn after its group's issues.
+    ProjectPr {
+        pr: usize,
+    },
     /// An issue that passes the filters, `depth` levels below the top of its
     /// sub-issue tree (#234). `branch` when it has children in this group.
     Issue {

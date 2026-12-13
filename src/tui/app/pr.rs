@@ -151,6 +151,10 @@ impl App {
     /// These are *candidates*: the `o/r#N` and `#N` shorthands cannot be told
     /// apart from issue references, so some may resolve to issues (#129).
     pub fn collect_pr_links(&self) -> Vec<PrRef> {
+        // A project PR row (#289) is the PR itself.
+        if let Some(pr) = self.selected_project_pr() {
+            return vec![pr.pr.clone()];
+        }
         let mut text = String::new();
         if let Some(issue) = self.selected_issue() {
             text.push_str(&issue.body);

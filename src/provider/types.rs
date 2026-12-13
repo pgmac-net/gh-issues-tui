@@ -111,9 +111,10 @@ impl ProjectRef {
 }
 
 /// What a project holds, as the project filter needs it (#286): each issue
-/// item's node id with its `Status` value (`None` when unset), and how many
-/// items are something else (pull requests, drafts, items the token cannot
-/// see). Fetched from the project's side, never through the issue query.
+/// item's node id with its `Status` value (`None` when unset), its pull
+/// requests (#289), and how many items are something else (drafts, items the
+/// token cannot see). Fetched from the project's side, never through the
+/// issue query.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectItems {
     pub issues: std::collections::HashMap<String, Option<String>>,
@@ -123,13 +124,28 @@ pub struct ProjectItems {
     /// Status field, or in a snapshot written before it was read.
     #[serde(default)]
     pub statuses: Vec<String>,
+    /// The project's pull request items (#289), in the project's order.
+    /// Read-only rows: never `Issue`s, never in `App.repos`. Empty in a
+    /// snapshot written before they were read (those PRs were in `other`).
+    #[serde(default)]
+    pub prs: Vec<ProjectPr>,
 }
 
-impl ProjectItems {
-    /// Every item the project holds, issues or not.
-    pub fn total(&self) -> usize {
-        self.issues.len() + self.other
-    }
+/// One pull request a project holds (#289): what its row, its detail header
+/// and its workflow runs need, and nothing a filter on issues could read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectPr {
+    /// The PR's node id: how a selection survives a rebuild.
+    pub id: String,
+    pub pr: PrRef,
+    pub title: String,
+    pub state: PrState,
+    pub draft: bool,
+    pub url: String,
+    /// The head commit, which the PR's workflow runs are read for.
+    pub head_sha: String,
+    /// The item's project `Status`, `None` when unset.
+    pub status: Option<String>,
 }
 
 /// Sub-issues done and in total, as the backend reports them (#234).
@@ -370,7 +386,7 @@ impl RateLimitData {
 /// once [`crate::provider::IssueProvider::pull_request`] resolves it: GitHub
 /// draws pull request and issue numbers from one per-repo sequence, so the
 /// shorthand carries no way to tell the two apart. See [`PrLookup`].
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct PrRef {
     pub owner: String,
     pub repo: String,
@@ -619,7 +635,7 @@ pub fn parse_pr_links(text: &str, current: Option<(&str, &str)>) -> Vec<PrRef> {
     out
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PrState {
     Open,
     Closed,

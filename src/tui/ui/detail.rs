@@ -30,6 +30,11 @@ pub(super) fn draw_detail(f: &mut Frame, app: &App, t: &Theme, area: Rect) {
         super::repo_runs::draw_repo_runs(f, app, t, area, repo);
         return;
     }
+    // A project's pull request (#289): its header and its runs.
+    if let Some(pr) = app.selected_project_pr() {
+        super::project_pr::draw_project_pr(f, app, t, area, pr);
+        return;
+    }
     let Some(issue) = app.selected_issue() else {
         // Live follow landed on a repo header (or an empty list).
         let block = Block::default()

@@ -54,6 +54,9 @@ pub enum RunsWork {
     Load { text_refs: Vec<PrRef> },
     /// Re-read the PRs already known.
     Poll { prs: Vec<PrRuns>, hidden: usize },
+    /// Read one project PR's runs (#289): the PR is known, so nothing is
+    /// looked up through an issue.
+    Pr { pr: crate::runs::LinkedPr },
 }
 
 /// The tab's state. See the module docs for how `due` works.
@@ -63,7 +66,8 @@ pub struct RunsState {
     /// touches it.
     pub supported: bool,
     pub tab: DetailTab,
-    /// The issue the tab is about.
+    /// What the tab is about: an issue's id, or a project PR's node id
+    /// (#289). Node ids never collide, so one key covers both.
     pub target: Option<String>,
     /// `None` until the first answer for `target`.
     pub data: Option<Result<RunsData, String>>,
@@ -170,7 +174,10 @@ impl RunsState {
 impl App {
     /// Whether the runs tab is what the lower detail region is showing.
     pub fn runs_showing(&self) -> bool {
-        self.detail.open && self.runs.supported && self.runs.tab == DetailTab::Runs
+        // A project PR's pane is its runs (#289), whichever tab is chosen.
+        self.detail.open
+            && self.runs.supported
+            && (self.runs.tab == DetailTab::Runs || self.selected_project_pr().is_some())
     }
 
     /// `R`: flip the lower detail region between comments and runs.
@@ -189,7 +196,10 @@ impl App {
     /// Bring the tab in line with the selected issue: a new issue loads after
     /// the debounce, the same issue picks its poll back up if it needs one.
     pub fn runs_follow_selection(&mut self, now: Instant) {
-        let current = self.selected_issue().map(|i| i.id.clone());
+        let current = self
+            .selected_issue()
+            .map(|i| i.id.clone())
+            .or_else(|| self.selected_project_pr().map(|p| p.id.clone()));
         if current != self.runs.target {
             self.runs.retarget(current);
             if self.runs.target.is_some() {
@@ -206,6 +216,21 @@ impl App {
         };
         if stale {
             self.runs.due = Some(now);
+        }
+    }
+
+    /// Once per loop pass (#289): point the tab at a selected project PR.
+    /// `nav()` follows the selection by issue id, which a PR row has none of,
+    /// so moving onto one, opening the pane on it, a resume or its items
+    /// landing would otherwise leave the tab on what it showed before. Acts
+    /// only on a change of target: following on every pass would re-arm a
+    /// fetch that just failed.
+    pub fn runs_retarget(&mut self, now: Instant) {
+        let Some(id) = self.selected_project_pr().map(|p| p.id.clone()) else {
+            return;
+        };
+        if self.runs_showing() && self.runs.target.as_deref() != Some(id.as_str()) {
+            self.runs_follow_selection(now);
         }
     }
 
@@ -235,10 +260,19 @@ impl App {
         }
         self.runs.paused = false;
         let issue_id = self.runs.target.clone()?;
+        // A project PR (#289) is its own one-PR list: no comment wait, no
+        // linked-PR lookup.
+        let project_pr = self
+            .selected_project_pr()
+            .filter(|p| p.id == issue_id)
+            .map(linked_pr);
         let work = match &self.runs.data {
             Some(Ok(data)) if !self.runs.want_load => RunsWork::Poll {
                 prs: data.prs.clone(),
                 hidden: data.hidden,
+            },
+            _ if project_pr.is_some() => RunsWork::Pr {
+                pr: project_pr.expect("checked"),
             },
             _ => {
                 if self.detail.comments.is_none() && self.runs.comment_waits < MAX_COMMENT_WAITS {
@@ -294,6 +328,20 @@ impl App {
         self.runs.reselect(keep_on);
         let active = matches!(&self.runs.data, Some(Ok(d)) if d.has_active_run());
         self.runs.due = (active && self.runs_showing()).then(|| now + POLL);
+    }
+}
+
+/// A project PR (#289) as the runs fetch knows a pull request. A merged one
+/// has no merge time in the project's items; it is not open either way, which
+/// is what stops it being polled.
+fn linked_pr(pr: &crate::provider::types::ProjectPr) -> crate::runs::LinkedPr {
+    crate::runs::LinkedPr {
+        pr: pr.pr.clone(),
+        title: pr.title.clone(),
+        url: pr.url.clone(),
+        head_sha: pr.head_sha.clone(),
+        open: pr.state == crate::provider::types::PrState::Open,
+        merged_at: None,
     }
 }
 

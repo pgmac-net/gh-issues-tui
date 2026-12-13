@@ -486,7 +486,7 @@ impl App {
     pub fn selected_is_header(&self) -> bool {
         !matches!(
             self.rows.get(self.selected),
-            Some(Row::Issue { .. } | Row::Context { .. })
+            Some(Row::Issue { .. } | Row::Context { .. } | Row::ProjectPr { .. })
         )
     }
 
@@ -498,7 +498,9 @@ impl App {
             Row::Issue { depth, branch, .. } | Row::Context { depth, branch, .. } => {
                 (*depth, *branch)
             }
-            Row::RepoHeader { .. } | Row::StatusHeader { .. } => return None,
+            Row::RepoHeader { .. } | Row::StatusHeader { .. } | Row::ProjectPr { .. } => {
+                return None;
+            }
         };
         Some((depth, branch, self.row_issue_id(row)?.to_string()))
     }
@@ -667,6 +669,7 @@ mod tests {
                 match row {
                     Row::RepoHeader { repo_idx } => format!("H {}", app.repos[*repo_idx].repo),
                     Row::StatusHeader { group } => format!("S {group}"),
+                    Row::ProjectPr { pr } => format!("P {pr}"),
                     Row::Issue { depth, branch, .. } => {
                         format!("I{depth} #{}{}", num(row), if *branch { "+" } else { "" })
                     }
