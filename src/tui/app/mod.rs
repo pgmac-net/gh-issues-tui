@@ -5,6 +5,7 @@
 //! sort model, the text editors, the new-issue form, the mode enums, the
 //! picker, and the detail-pane and PR-summary state.
 
+mod board;
 mod cache;
 mod detail;
 mod editor;
@@ -39,6 +40,9 @@ mod vocab;
 #[cfg(test)]
 mod tests;
 
+pub use board::StatusGroup;
+#[cfg(test)]
+pub(crate) use board::board_test_app;
 pub use detail::{DetailGeometry, DetailState};
 pub use editor::*;
 pub use filters::*;
@@ -74,6 +78,14 @@ pub struct App {
     /// Collapsed sub-issue parents, by issue id (#234). Survives reloads;
     /// cleared by `switch_org`.
     pub collapsed_issues: std::collections::HashSet<String>,
+    /// The list is grouped by project Status rather than repo (#288), when a
+    /// project filter is on; `board_active` says whether it is now.
+    pub board: bool,
+    /// Collapsed Status groups, by name (`""` is No status).
+    pub collapsed_statuses: std::collections::HashSet<String>,
+    /// The Status groups the board rows were built with, which
+    /// `Row::StatusHeader` indexes.
+    pub status_groups: Vec<StatusGroup>,
     /// The part of a saved layout that needs data (selection, detail pane),
     /// waiting for the first load (#236). `None` once applied.
     pub resume: Option<resume::Resume>,
@@ -225,6 +237,9 @@ impl App {
             outside: outside::Outside::default(),
             collapsed: Default::default(),
             collapsed_issues: Default::default(),
+            board: false,
+            collapsed_statuses: Default::default(),
+            status_groups: Vec::new(),
             resume: None,
             resume_runs: false,
             seen_repos: Default::default(),
@@ -394,6 +409,9 @@ impl App {
         self.rows.clear();
         self.collapsed.clear();
         self.collapsed_issues.clear();
+        self.board = false;
+        self.collapsed_statuses.clear();
+        self.status_groups.clear();
         self.resume = None;
         self.resume_runs = false;
         self.seen_repos.clear();

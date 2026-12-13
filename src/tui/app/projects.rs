@@ -334,6 +334,7 @@ mod tests {
             .into_iter()
             .collect(),
             other: 5,
+            statuses: vec!["Backlog".into(), "In Progress".into(), "Done".into()],
         }
     }
 

@@ -1703,7 +1703,7 @@ fn select_issue(app: &mut App, id: &str) {
                 issue_idx,
                 ..
             } => app.repos[*repo_idx].issues[*issue_idx].id == id,
-            Row::RepoHeader { .. } | Row::Context { .. } => false,
+            Row::RepoHeader { .. } | Row::StatusHeader { .. } | Row::Context { .. } => false,
         })
         .expect("issue row present");
     app.selected = idx;
@@ -3083,7 +3083,7 @@ fn selecting_an_inferred_label_filters_to_the_issues_carrying_it() {
                 issue_idx,
                 ..
             } => Some(app.repos[*repo_idx].issues[*issue_idx].number),
-            Row::RepoHeader { .. } | Row::Context { .. } => None,
+            Row::RepoHeader { .. } | Row::StatusHeader { .. } | Row::Context { .. } => None,
         })
         .collect();
     assert_eq!(visible, vec![3], "only the issue labelled P0");
@@ -3332,7 +3332,7 @@ fn shown(app: &App) -> Vec<u64> {
                 issue_idx,
                 ..
             } => Some(app.repos[*repo_idx].issues[*issue_idx].number),
-            Row::RepoHeader { .. } | Row::Context { .. } => None,
+            Row::RepoHeader { .. } | Row::StatusHeader { .. } | Row::Context { .. } => None,
         })
         .collect()
 }
@@ -4124,7 +4124,7 @@ fn patch_closing_under_the_open_filter_drops_the_row_and_clamps() {
                 issue_idx,
                 ..
             } => app.repos[*repo_idx].issues[*issue_idx].id != "I_1",
-            Row::RepoHeader { .. } | Row::Context { .. } => true,
+            Row::RepoHeader { .. } | Row::StatusHeader { .. } | Row::Context { .. } => true,
         }),
         "a closed issue leaves the `open` view at once"
     );

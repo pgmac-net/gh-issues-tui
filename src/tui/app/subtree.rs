@@ -80,7 +80,7 @@ pub(super) struct Foreign {
 /// wherever it comes from. Ties keep repo order, so each repo's own order is
 /// unchanged.
 pub(super) struct Ranks {
-    loaded: Vec<Vec<usize>>,
+    pub(super) loaded: Vec<Vec<usize>>,
     outside: Vec<Vec<usize>>,
 }
 
@@ -498,7 +498,7 @@ impl App {
             Row::Issue { depth, branch, .. } | Row::Context { depth, branch, .. } => {
                 (*depth, *branch)
             }
-            Row::RepoHeader { .. } => return None,
+            Row::RepoHeader { .. } | Row::StatusHeader { .. } => return None,
         };
         Some((depth, branch, self.row_issue_id(row)?.to_string()))
     }
@@ -666,6 +666,7 @@ mod tests {
                 };
                 match row {
                     Row::RepoHeader { repo_idx } => format!("H {}", app.repos[*repo_idx].repo),
+                    Row::StatusHeader { group } => format!("S {group}"),
                     Row::Issue { depth, branch, .. } => {
                         format!("I{depth} #{}{}", num(row), if *branch { "+" } else { "" })
                     }

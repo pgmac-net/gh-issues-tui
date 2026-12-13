@@ -19,11 +19,13 @@ use serde::{Deserialize, Serialize};
 /// Bump when a field's meaning changes. An older file is then ignored.
 pub const VERSION: u32 = 1;
 
-/// What was selected: an issue by id, or a repo's header by name.
+/// What was selected: an issue by id, a repo's header by name, or a project
+/// Status group's header by its key (#288; `""` is No status).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Selected {
     Issue(String),
     Repo(String),
+    Status(String),
 }
 
 /// The filters worth resuming. Semantic-search hits are session state and are
@@ -83,6 +85,13 @@ pub struct Layout {
     /// written before it existed, which reads as the default.
     #[serde(default)]
     pub runs_group: String,
+    /// The list grouped by project Status (#288). False in a layout written
+    /// before it existed.
+    #[serde(default)]
+    pub board: bool,
+    /// Collapsed Status groups, by key (#288).
+    #[serde(default)]
+    pub collapsed_statuses: Vec<String>,
 }
 
 /// `<state dir>/gh-issues/layout`. XDG state on Linux (`~/.local/state`,
@@ -177,6 +186,8 @@ mod tests {
             detail_focused: true,
             runs_tab: false,
             runs_group: "workflow".into(),
+            board: true,
+            collapsed_statuses: vec!["Done".into()],
         }
     }
 

@@ -7,6 +7,11 @@ pub enum Row {
     RepoHeader {
         repo_idx: usize,
     },
+    /// A project Status group's header in the board view (#288): an index
+    /// into `App.status_groups`, rebuilt with the rows.
+    StatusHeader {
+        group: usize,
+    },
     /// An issue that passes the filters, `depth` levels below the top of its
     /// sub-issue tree (#234). `branch` when it has children in this group.
     Issue {

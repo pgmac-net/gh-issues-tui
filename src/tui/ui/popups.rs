@@ -699,10 +699,7 @@ pub(super) const LIST_HELP: &[(&str, &str)] = &[
         "R",
         "flip comments / workflow runs; repo header: workflows view",
     ),
-    (
-        "v",
-        "workflows view: group by status / workflow / branch / flat",
-    ),
+    ("v", "list: by project status / repo; workflows view: runs"),
     ("L", "workflows view: load the next 100 runs"),
     ("m", "move issue to another repo"),
     ("n", "new issue"),

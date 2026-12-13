@@ -335,6 +335,7 @@ mod tests {
                 let plus = |b: bool| if b { "+" } else { "" };
                 match row {
                     Row::RepoHeader { repo_idx } => format!("H {}", app.repos[*repo_idx].repo),
+                    Row::StatusHeader { group } => format!("S {group}"),
                     Row::Issue { depth, branch, .. } => {
                         format!("I{depth} #{}{}", num(row), plus(*branch))
                     }
