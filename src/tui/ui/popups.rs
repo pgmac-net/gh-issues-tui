@@ -15,15 +15,15 @@ use chrono::{Datelike, NaiveDate};
 /// `[ Yes ]  [ No ]` button row reusing the reversed-video focused-button
 /// style from the inline comment editor.
 pub(super) fn draw_confirm_popup(f: &mut Frame, app: &App, t: &Theme) {
-    let action = app
-        .selected_issue()
-        .map(|i| match i.state {
-            crate::provider::types::IssueState::Open => "close",
-            crate::provider::types::IssueState::Closed => "reopen",
-        })
-        .unwrap_or("toggle");
-    let message = match app.selected_issue() {
-        Some(i) => format!("{action} issue #{}?", i.number),
+    // Both come from what `x` recorded (#294), never the selection, so the
+    // popup names the issue and the state change `y` will write.
+    let action = match app.confirm_state_to {
+        Some(crate::provider::types::IssueState::Closed) => "close",
+        Some(crate::provider::types::IssueState::Open) => "reopen",
+        None => "toggle",
+    };
+    let message = match &app.write_target {
+        Some(t) => format!("{action} issue {}?", t.label()),
         None => format!("{action} this issue?"),
     };
     draw_confirm(f, app, t, &format!(" {action} issue "), &[message]);
@@ -83,11 +83,7 @@ pub(super) fn draw_confirm_move_popup(f: &mut Frame, app: &App, t: &Theme) {
     let Some(pending) = &app.pending_move else {
         return;
     };
-    let number = app.selected_issue().map(|i| i.number);
-    let subject = match number {
-        Some(n) => format!("move #{n} to {}?", pending.target),
-        None => format!("move this issue to {}?", pending.target),
-    };
+    let subject = format!("move {} to {}?", pending.issue.label(), pending.target);
     let lines = vec![
         subject,
         "Gets a new number; mentioned users are notified.".to_string(),
@@ -105,12 +101,10 @@ pub(super) fn draw_confirm_priority_popup(f: &mut Frame, app: &App, t: &Theme) {
     let Some(pending) = &app.pending_priority else {
         return;
     };
-    let number = app.selected_issue().map(|i| i.number);
-    let subject = match (&pending.pick, number) {
-        (Some(p), Some(n)) => format!("set {p} on #{n}?"),
-        (Some(p), None) => format!("set {p} on this issue?"),
-        (None, Some(n)) => format!("clear the priority on #{n}?"),
-        (None, None) => "clear this issue's priority?".to_string(),
+    let issue = pending.target.label();
+    let subject = match &pending.pick {
+        Some(p) => format!("set {p} on {issue}?"),
+        None => format!("clear the priority on {issue}?"),
     };
     let lines = vec![subject, format!("Removes: {}", pending.removes.join(", "))];
     draw_confirm(f, app, t, " set priority ", &lines);
@@ -756,9 +750,24 @@ mod tests {
         let app = confirm_app(IssueState::Open);
         let text = rendered_confirm_popup(&app);
         assert!(text.contains("close issue"), "got: {text}");
-        assert!(text.contains("#114"), "got: {text}");
+        assert!(text.contains("r#114"), "got: {text}");
         assert!(text.contains("Yes"), "got: {text}");
         assert!(text.contains("No"), "got: {text}");
+    }
+
+    /// #294: the popup names the issue `x` was pressed on and the change
+    /// `y` will write, not whatever the selection is by the time it renders.
+    #[test]
+    fn the_confirm_popup_names_the_recorded_issue_when_the_selection_moves() {
+        let mut app = confirm_app(IssueState::Open);
+        app.selected = 0; // a refresh left the selection on a header
+        let text = rendered_confirm_popup(&app);
+        assert!(text.contains("close issue r#114?"), "got: {text}");
+        // And if a refresh closed it meanwhile, the wording still matches
+        // what will be written.
+        app.repos[0].issues[0].state = IssueState::Closed;
+        let text = rendered_confirm_popup(&app);
+        assert!(text.contains("close issue r#114?"), "got: {text}");
     }
 
     #[test]
@@ -1078,16 +1087,17 @@ mod tests {
     fn golden_confirm_priority_popup_names_every_removal() {
         let mut app = confirm_app(crate::provider::types::IssueState::Open);
         app.pending_priority = Some(crate::tui::app::PendingPriority {
-            issue_id: "id".into(),
+            target: app.target_of("id"),
             pick: Some("P1".into()),
             removes: vec!["blocker".into(), "sev2".into()],
             names: vec!["bug".into(), "P1".into()],
+            labels: Vec::new(),
         });
         app.mode = Mode::ConfirmPriority;
         let text = popup_box(&render_app(&app, 100, 30)).text();
 
         assert!(text.contains("set priority"), "title missing: {text}");
-        assert!(text.contains("set P1 on #114?"), "subject missing: {text}");
+        assert!(text.contains("set P1 on r#114?"), "subject missing: {text}");
         assert!(
             text.contains("Removes: blocker, sev2"),
             "every removal must be named: {text}"
@@ -1099,16 +1109,17 @@ mod tests {
     fn golden_confirm_priority_popup_says_clear_when_nothing_is_picked() {
         let mut app = confirm_app(crate::provider::types::IssueState::Open);
         app.pending_priority = Some(crate::tui::app::PendingPriority {
-            issue_id: "id".into(),
+            target: app.target_of("id"),
             pick: None,
             removes: vec!["blocker".into()],
             names: vec!["bug".into()],
+            labels: Vec::new(),
         });
         app.mode = Mode::ConfirmPriority;
         let text = popup_box(&render_app(&app, 100, 30)).text();
 
         assert!(
-            text.contains("clear the priority on #114?"),
+            text.contains("clear the priority on r#114?"),
             "clear wording missing: {text}"
         );
         assert!(text.contains("Removes: blocker"), "removal missing: {text}");

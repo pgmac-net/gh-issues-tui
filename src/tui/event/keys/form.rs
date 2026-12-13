@@ -177,7 +177,10 @@ pub(crate) fn submit_issue_form(
             Err(crate::provider::error::ProviderError::CreatedUnread { number }) => {
                 AppEvent::CreatedUnread { repo, number }
             }
-            Err(e) => AppEvent::MutationFailed(e.to_string()),
+            Err(e) => AppEvent::MutationFailed {
+                subject: None,
+                error: e.to_string(),
+            },
         };
         let _ = tx.send(msg);
     });

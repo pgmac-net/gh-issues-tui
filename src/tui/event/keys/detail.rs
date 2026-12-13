@@ -26,52 +26,52 @@ pub(crate) fn handle_priority_set_key(
                 return;
             };
             let pick = app.picker.options[orig].clone();
-            // The selection cannot move while the picker is open, but the
-            // issue can vanish under a refetch that landed before it opened.
-            let still_target = app
-                .selected_issue()
-                .is_some_and(|i| app.picker.priority_issue.as_deref() == Some(i.id.as_str()));
-            app.picker.priority_issue = None;
+            // The issue was named when `p` was pressed (#294); the write goes
+            // there whatever the selection is now.
+            let target = app.picker.priority_issue.take();
             app.mode = Mode::Normal;
-            if !still_target {
-                app.status = Some("selection changed — priority not set".into());
+            let Some(target) = target else {
                 return;
-            }
+            };
             let pick = (pick != "\u{2014}").then_some(pick);
             // Which kind of picker this was is read off the options just on
             // screen rather than remembered, so the two cannot disagree.
             let convention = options_are_convention(&app.picker.options);
-            let (names, removes, issue_id) = {
-                let issue = app.selected_issue().expect("checked above");
-                let (names, removes) = if convention {
-                    (priority_label_set(issue, pick.as_deref()), Vec::new())
-                } else {
-                    ranked_label_set(issue, pick.as_deref())
-                };
-                (names, removes, issue.id.clone())
+            let Some(issue) = app.issue_by_id(&target.id) else {
+                app.status = Some(format!(
+                    "{} is no longer loaded — priority not set",
+                    target.label()
+                ));
+                return;
+            };
+            let (names, removes) = if convention {
+                (priority_label_set(issue, pick.as_deref()), Vec::new())
+            } else {
+                ranked_label_set(issue, pick.as_deref())
             };
             if !removes.is_empty() {
                 // A rank is a model's judgement, and this is the one place it
                 // can delete a real label from a real issue. Name them first
                 // (#162, ADR 0003).
+                let mut labels: Vec<String> = issue.labels.iter().map(|l| l.name.clone()).collect();
+                labels.sort_unstable();
                 app.pending_priority = Some(PendingPriority {
-                    issue_id,
+                    target,
                     pick,
                     removes,
                     names,
+                    labels,
                 });
                 app.confirm_choice = ConfirmChoice::No;
                 app.mode = Mode::ConfirmPriority;
                 return;
             }
-            let (org, repo) = match app.selected_issue_repo() {
-                Some(r) => (app.org.clone(), r.repo.clone()),
-                None => return,
-            };
+            let (org, repo) = (target.org.clone(), target.repo.clone());
             with_issue_patch(
                 app,
                 client,
                 tx,
+                &target,
                 "priority updated",
                 move |c, id| async move { c.set_labels(&id, &repo, &org, &names).await },
             );
@@ -100,11 +100,8 @@ pub(crate) fn handle_labels_set_key(
             }
         }
         KeyCode::Enter => {
-            // The selection cannot move while the picker is open, but the
-            // issue can vanish under a refetch that landed before it opened.
-            let still_target = app
-                .selected_issue()
-                .is_some_and(|i| app.picker.label_issue.as_deref() == Some(i.id.as_str()));
+            // The issue was named when `l` was pressed (#294).
+            let target = app.picker.label_issue.take();
             let mut names: Vec<String> = app
                 .picker
                 .multi_selected
@@ -112,19 +109,19 @@ pub(crate) fn handle_labels_set_key(
                 .filter_map(|&i| app.picker.options.get(i).cloned())
                 .collect();
             names.sort_unstable();
-            app.picker.label_issue = None;
             app.mode = Mode::Normal;
-            if !still_target {
-                app.status = Some("selection changed — labels not set".into());
+            let Some(target) = target else {
                 return;
-            }
-            let (org, repo) = match app.selected_issue_repo() {
-                Some(r) => (app.org.clone(), r.repo.clone()),
-                None => return,
             };
-            with_issue_patch(app, client, tx, "labels updated", move |c, id| async move {
-                c.set_labels(&id, &repo, &org, &names).await
-            });
+            let (org, repo) = (target.org.clone(), target.repo.clone());
+            with_issue_patch(
+                app,
+                client,
+                tx,
+                &target,
+                "labels updated",
+                move |c, id| async move { c.set_labels(&id, &repo, &org, &names).await },
+            );
         }
         _ => {}
     }
@@ -183,8 +180,11 @@ pub(crate) fn submit_comment(
     client: &Provider,
     tx: &mpsc::UnboundedSender<AppEvent>,
 ) {
-    let (value, target) = app.editor.take();
+    let (value, target, issue) = app.editor.take();
     app.mode = Mode::Normal;
+    let Some(issue) = issue else {
+        return;
+    };
     // An empty comment is discarded; an empty description is a valid edit
     // (clearing the body).
     if value.trim().is_empty() && !matches!(target, EditorTarget::EditBody) {
@@ -197,6 +197,7 @@ pub(crate) fn submit_comment(
                 app,
                 client,
                 tx,
+                &issue,
                 "comment added",
                 AfterMutation::CommentAdded,
                 move |c, id| async move { c.add_comment(&id, &value).await },
@@ -207,6 +208,7 @@ pub(crate) fn submit_comment(
                 app,
                 client,
                 tx,
+                &issue,
                 "comment updated",
                 AfterMutation::CommentEdited,
                 move |c, id| async move { c.update_comment(&id, &comment_id, &value).await },
@@ -217,6 +219,7 @@ pub(crate) fn submit_comment(
                 app,
                 client,
                 tx,
+                &issue,
                 "description updated",
                 move |c, id| async move { c.update_body(&id, &value).await },
             );
@@ -391,7 +394,7 @@ mod tests {
     #[test]
     fn label_options_prechecks_current_labels_and_opens_picker() {
         let (mut app, issue_id) = app_with_issue(&["bug", "priority:high"]);
-        app.picker.label_issue = Some(issue_id.clone());
+        app.picker.label_issue = Some(app.target_of(&issue_id));
         let client = test_client();
         let (tx, _rx) = mpsc::unbounded_channel::<AppEvent>();
 
@@ -426,7 +429,7 @@ mod tests {
     fn label_options_stale_when_selection_moved_on() {
         let (mut app, issue_id) = app_with_issue(&["bug"]);
         // Options land after the user already moved off this issue.
-        app.picker.label_issue = Some(issue_id.clone());
+        app.picker.label_issue = Some(app.target_of(&issue_id));
         app.selected = 0; // header row: selected_issue() is now None
         let client = test_client();
         let (tx, _rx) = mpsc::unbounded_channel::<AppEvent>();
@@ -449,7 +452,7 @@ mod tests {
     #[test]
     fn label_options_empty_repo_labels_sets_status() {
         let (mut app, issue_id) = app_with_issue(&[]);
-        app.picker.label_issue = Some(issue_id.clone());
+        app.picker.label_issue = Some(app.target_of(&issue_id));
         let client = test_client();
         let (tx, _rx) = mpsc::unbounded_channel::<AppEvent>();
 
@@ -472,7 +475,7 @@ mod tests {
     #[test]
     fn labels_set_esc_discards_toggles() {
         let (mut app, issue_id) = app_with_issue(&["bug"]);
-        app.picker.label_issue = Some(issue_id);
+        app.picker.label_issue = Some(app.target_of(&issue_id));
         app.picker
             .start(vec!["bug".into(), "enhancement".into()], 0);
         app.picker.multi_selected = [0].into_iter().collect();
@@ -490,7 +493,7 @@ mod tests {
     #[test]
     fn labels_set_space_toggles_original_index_through_filter() {
         let (mut app, issue_id) = app_with_issue(&[]);
-        app.picker.label_issue = Some(issue_id);
+        app.picker.label_issue = Some(app.target_of(&issue_id));
         app.picker
             .start(vec!["alpha".into(), "beta".into(), "gamma".into()], 0);
         app.mode = Mode::LabelsSet;
@@ -507,16 +510,11 @@ mod tests {
         );
     }
 
-    #[test]
-    fn labels_set_enter_without_target_issue_reports_stale() {
-        let mut app = App::new(
-            "org".into(),
-            None,
-            false,
-            false,
-            "{owner}/{repo}#{number}".into(),
-        ); // no data, no selected issue
-        app.picker.label_issue = Some("I_ghost".into());
+    #[tokio::test]
+    async fn labels_set_enter_writes_the_recorded_issue_not_the_selection() {
+        let (mut app, issue_id) = app_with_issue(&[]);
+        app.picker.label_issue = Some(app.target_of(&issue_id));
+        app.selected = 0; // a refresh left the selection on a header
         app.picker.start(vec!["bug".into()], 0);
         app.picker.multi_selected = [0].into_iter().collect();
         app.mode = Mode::LabelsSet;
@@ -527,10 +525,7 @@ mod tests {
 
         assert_eq!(app.mode, Mode::Normal);
         assert!(app.picker.label_issue.is_none());
-        assert_eq!(
-            app.status.as_deref(),
-            Some("selection changed — labels not set")
-        );
+        assert_eq!(app.status.as_deref(), Some("working… r#1"));
     }
 
     #[test]

@@ -10,6 +10,8 @@ pub(crate) fn handle_confirm_key(
         Some(true) => confirm_toggle_state(app, client, tx),
         Some(false) => {
             app.mode = Mode::Normal;
+            app.write_target = None;
+            app.confirm_state_to = None;
             app.status = Some("cancelled".into());
         }
         None => {}
@@ -24,19 +26,18 @@ pub(crate) fn confirm_toggle_state(
     tx: &mpsc::UnboundedSender<AppEvent>,
 ) {
     app.mode = Mode::Normal;
-    let target = match app.selected_issue() {
-        Some(i) => match i.state {
-            IssueState::Open => IssueState::Closed,
-            IssueState::Closed => IssueState::Open,
-        },
-        None => return,
+    let (Some(issue), Some(state)) = (app.write_target.take(), app.confirm_state_to.take()) else {
+        return;
     };
-    let msg = match target {
+    // The state is the one the popup named when it opened, not a flip of
+    // whatever the issue is now: a refresh that already closed it must not
+    // turn "close" into "reopen" unseen.
+    let msg = match state {
         IssueState::Closed => "issue closed",
         IssueState::Open => "issue reopened",
     };
-    with_issue_patch(app, client, tx, msg, move |c, id| async move {
-        c.set_state(&id, target).await
+    with_issue_patch(app, client, tx, &issue, msg, move |c, id| async move {
+        c.set_state(&id, state).await
     });
 }
 
@@ -90,7 +91,7 @@ mod tests {
         handle_confirm_key(&mut app, key(KeyCode::Enter), &client, &tx);
 
         assert_eq!(app.mode, Mode::Normal);
-        assert_eq!(app.status.as_deref(), Some("working…"));
+        assert_eq!(app.status.as_deref(), Some("working… r#1"));
     }
 
     #[tokio::test]
@@ -101,7 +102,7 @@ mod tests {
         handle_confirm_key(&mut app, key(KeyCode::Char('y')), &client, &tx);
 
         assert_eq!(app.mode, Mode::Normal);
-        assert_eq!(app.status.as_deref(), Some("working…"));
+        assert_eq!(app.status.as_deref(), Some("working… r#1"));
     }
 
     #[test]

@@ -94,10 +94,12 @@ asks nothing.
 confirmations. It appears only when something is removed: a popup on every write is a popup
 the user learns to dismiss without reading, which would defeat the point.
 
-`PendingPriority` captures the issue id, the pick, the removals and the full label set **at
-picker-commit time**. A refetch while the popup is open cannot retarget the write, and
-cannot quietly change which labels go missing after the user has read the list. If the
-selection moves, the write is abandoned with `selection changed — priority not set`.
+`PendingPriority` captures the issue (a `MutationTarget`, #294), the pick, the removals and
+the full label set **at picker-commit time**. A refetch while the popup is open cannot
+retarget the write, and cannot quietly change which labels go missing after the user has
+read the list. If the selection moves, the write still goes to the issue the popup named
+(its status line says which); it is no longer abandoned. See
+[mutation-targets.md](mutation-targets.md).
 
 ### What the picker shows
 

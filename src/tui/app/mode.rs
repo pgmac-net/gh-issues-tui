@@ -1,5 +1,6 @@
 use super::harness::SessionId;
 use super::help::HelpTopic;
+use super::target::MutationTarget;
 
 /// A visible row in the main list: repo header, issue, or context ancestor.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -197,7 +198,8 @@ pub struct PrTarget {
 /// mutation onto a different issue.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PendingMove {
-    pub issue_id: String,
+    /// The issue the picker opened on (#294); the move acts on this one.
+    pub issue: MutationTarget,
     pub target: String,
 }
 
@@ -211,7 +213,8 @@ pub struct PendingMove {
 /// labels go missing after the user read the list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PendingPriority {
-    pub issue_id: String,
+    /// The issue the picker opened on (#294); the write goes here.
+    pub target: MutationTarget,
     /// The chosen label, or `None` for `—` (clear).
     pub pick: Option<String>,
     /// Labels this write removes. Never empty — an empty strip set writes
@@ -219,6 +222,10 @@ pub struct PendingPriority {
     pub removes: Vec<String>,
     /// The full label set to write.
     pub names: Vec<String>,
+    /// The issue's label names, sorted, when the pick was committed. The
+    /// write replaces the whole set, so it is dropped if they have changed
+    /// since the user read what it removes.
+    pub labels: Vec<String>,
 }
 
 /// Which element of the inline comment section (`Mode::CommentEditor`) has

@@ -32,13 +32,16 @@ pub struct PickerState {
     /// Toggled indices for a multi-select popup, in `options` terms
     /// (committed on Enter, discarded on Esc).
     pub multi_selected: std::collections::HashSet<usize>,
-    /// Issue id the set-priority picker was requested for; guards against a
-    /// stale options response landing after the selection moved on.
-    pub priority_issue: Option<String>,
+    /// The issue the set-priority picker was requested for (#294). Guards a
+    /// stale options response, and is the issue the pick is written to.
+    pub priority_issue: Option<MutationTarget>,
     /// Issue id `m` is waiting on the org repo list for (#230); same guard.
     pub move_issue: Option<String>,
-    /// Issue id the edit-labels picker was requested for; same guard.
-    pub label_issue: Option<String>,
+    /// The issue the move picker opened on (#294): the one a committed move
+    /// acts on, whatever the selection is by then.
+    pub move_from: Option<MutationTarget>,
+    /// The issue the edit-labels picker was requested for; same.
+    pub label_issue: Option<MutationTarget>,
 }
 
 impl PickerState {
@@ -131,6 +134,7 @@ impl App {
     /// Open the move-target picker. Callers gate on `move_targets()` being
     /// non-empty and the provider supporting moves before calling this.
     pub fn open_move_picker(&mut self, targets: Vec<String>) {
+        self.picker.move_from = self.selected_target();
         self.picker.start(targets, 0);
         self.mode = Mode::MovePicker;
     }

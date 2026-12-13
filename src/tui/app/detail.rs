@@ -389,9 +389,9 @@ impl App {
     /// Returns the issue id when the pane was newly opened and its
     /// comments need fetching, mirroring `enter_detail`.
     pub fn start_comment_editor(&mut self) -> Option<String> {
-        self.selected_issue()?;
+        let issue = self.selected_target()?;
         self.editor
-            .start(BodyEditor::default(), EditorTarget::NewComment);
+            .start(BodyEditor::default(), EditorTarget::NewComment, issue);
         self.mode = Mode::CommentEditor;
         self.enter_detail()
     }
@@ -403,6 +403,9 @@ impl App {
         if !self.detail.open {
             return;
         }
+        let Some(issue) = self.selected_target() else {
+            return;
+        };
         let (body, target) = match self.detail.sel {
             DetailSel::Body => {
                 let Some(issue) = self.selected_issue() else {
@@ -426,7 +429,7 @@ impl App {
                 )
             }
         };
-        self.editor.start(body, target);
+        self.editor.start(body, target, issue);
         self.mode = Mode::CommentEditor;
     }
 

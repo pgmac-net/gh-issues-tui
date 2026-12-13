@@ -34,25 +34,35 @@ fn confirm_priority(app: &mut App, client: &Provider, tx: &mpsc::UnboundedSender
     let Some(pending) = app.pending_priority.take() else {
         return;
     };
-    // The label set was captured at picker-commit time, so a refetch while
-    // this popup was open must not let it land on a different issue — the
-    // names the user just read would then be the wrong issue's labels.
-    let still_target = app
-        .selected_issue()
-        .is_some_and(|i| i.id == pending.issue_id);
-    if !still_target {
-        app.status = Some("selection changed \u{2014} priority not set".into());
+    // The label set and the issue were both captured at picker-commit time
+    // (#294), so a refetch while this popup was open writes the names the
+    // user just read to the issue they were read from.
+    let PendingPriority {
+        target,
+        names,
+        labels,
+        ..
+    } = pending;
+    // The write replaces the whole label set, so it must still be the set
+    // the removals were worked out from.
+    let unchanged = app.issue_by_id(&target.id).is_some_and(|i| {
+        let mut now: Vec<&str> = i.labels.iter().map(|l| l.name.as_str()).collect();
+        now.sort_unstable();
+        now == labels.iter().map(String::as_str).collect::<Vec<_>>()
+    });
+    if !unchanged {
+        app.status = Some(format!(
+            "{} changed since you chose \u{2014} priority not set",
+            target.label()
+        ));
         return;
     }
-    let (org, repo) = match app.selected_issue_repo() {
-        Some(r) => (app.org.clone(), r.repo.clone()),
-        None => return,
-    };
-    let names = pending.names;
+    let (org, repo) = (target.org.clone(), target.repo.clone());
     with_issue_patch(
         app,
         client,
         tx,
+        &target,
         "priority updated",
         move |c, id| async move { c.set_labels(&id, &repo, &org, &names).await },
     );
@@ -79,7 +89,7 @@ mod tests {
 
     /// Open the inferred picker on `options`, ready for an Enter.
     fn open_picker(app: &mut App, id: &str, options: &[&str], idx: usize) {
-        app.picker.priority_issue = Some(id.to_string());
+        app.picker.priority_issue = Some(app.target_of(id));
         app.picker
             .start(options.iter().map(|o| o.to_string()).collect(), idx);
         app.mode = Mode::PrioritySet;
@@ -90,7 +100,7 @@ mod tests {
     #[test]
     fn a_repo_using_the_convention_offers_only_convention_labels() {
         let (mut app, id) = ranked_app(&["bug"], &[("P0", Some(4))]);
-        app.picker.priority_issue = Some(id.clone());
+        app.picker.priority_issue = Some(app.target_of(&id));
         let client = test_client();
 
         handle_app_event(
@@ -119,7 +129,7 @@ mod tests {
     #[test]
     fn without_a_convention_the_repos_ranked_labels_are_offered() {
         let (mut app, id) = ranked_app(&["bug"], &[("P0", Some(4)), ("P1", Some(3))]);
-        app.picker.priority_issue = Some(id.clone());
+        app.picker.priority_issue = Some(app.target_of(&id));
         let client = test_client();
 
         handle_app_event(
@@ -147,7 +157,7 @@ mod tests {
     #[test]
     fn with_no_ranker_and_nothing_ranked_the_picker_says_what_it_said_before() {
         let (mut app, id) = app_with_issue(&["bug"]);
-        app.picker.priority_issue = Some(id.clone());
+        app.picker.priority_issue = Some(app.target_of(&id));
         let client = test_client();
 
         handle_app_event(
@@ -174,7 +184,7 @@ mod tests {
     #[test]
     fn landing_ranks_open_the_picker_over_them() {
         let (mut app, id) = app_with_issue(&["bug"]);
-        app.picker.priority_issue = Some(id.clone());
+        app.picker.priority_issue = Some(app.target_of(&id));
         let client = test_client();
 
         handle_app_event(
@@ -199,7 +209,7 @@ mod tests {
     #[test]
     fn ranks_landing_after_the_selection_moved_are_kept_but_open_nothing() {
         let (mut app, id) = app_with_issue(&["bug"]);
-        app.picker.priority_issue = Some(id.clone());
+        app.picker.priority_issue = Some(app.target_of(&id));
         app.selected = 0; // header row: selected_issue() is now None
         let client = test_client();
 
@@ -227,7 +237,7 @@ mod tests {
     #[test]
     fn a_failed_rank_request_turns_inference_off_for_the_session() {
         let (mut app, id) = app_with_issue(&["bug"]);
-        app.picker.priority_issue = Some(id.clone());
+        app.picker.priority_issue = Some(app.target_of(&id));
         let client = test_client();
 
         handle_app_event(
@@ -338,10 +348,11 @@ mod tests {
     fn pending_app() -> (App, Provider) {
         let (mut app, id) = ranked_app(&["blocker", "bug"], &[("blocker", Some(4))]);
         app.pending_priority = Some(PendingPriority {
-            issue_id: id,
+            target: app.target_of(&id),
             pick: Some("P1".into()),
             removes: vec!["blocker".into()],
             names: vec!["bug".into(), "P1".into()],
+            labels: vec!["blocker".into(), "bug".into()],
         });
         app.confirm_choice = ConfirmChoice::No;
         app.mode = Mode::ConfirmPriority;
@@ -394,7 +405,33 @@ mod tests {
     }
 
     #[test]
-    fn a_selection_change_under_the_popup_aborts_the_write() {
+    fn a_label_change_under_the_popup_drops_the_write() {
+        let (mut app, client) = pending_app();
+        let id = app.pending_priority.as_ref().unwrap().target.id.clone();
+        // A refresh brought a label the user never saw in the removals.
+        for repo in &mut app.repos {
+            for issue in repo.issues.iter_mut().filter(|i| i.id == id) {
+                issue.labels.push(crate::provider::types::Label {
+                    name: "added-meanwhile".into(),
+                    ..Default::default()
+                });
+            }
+        }
+
+        handle_confirm_priority_key(&mut app, key(KeyCode::Char('y')), &client, &tx());
+
+        assert_eq!(app.mode, Mode::Normal);
+        assert!(
+            app.status
+                .as_deref()
+                .is_some_and(|s| s.contains("priority not set")),
+            "{:?}",
+            app.status
+        );
+    }
+
+    #[tokio::test]
+    async fn a_selection_change_under_the_popup_still_writes_the_recorded_issue() {
         let (mut app, client) = pending_app();
         app.selected = 0; // header row: selected_issue() is now None
 
@@ -402,9 +439,12 @@ mod tests {
 
         assert_eq!(app.mode, Mode::Normal);
         assert!(app.pending_priority.is_none());
-        assert_eq!(
-            app.status.as_deref(),
-            Some("selection changed \u{2014} priority not set")
+        assert!(
+            app.status
+                .as_deref()
+                .is_some_and(|s| s.starts_with("working… ")),
+            "{:?}",
+            app.status
         );
     }
 }

@@ -563,7 +563,10 @@ pub(crate) enum AfterMutation {
     CommentEdited,
 }
 
-/// Spawn a mutation against the selected issue; reports done/failed via `tx`.
+/// Spawn a mutation against `target`; reports done/failed via `tx`. The
+/// target was named when the popup opened (#294): nothing here reads the
+/// selection, so a refresh under an open popup cannot retarget the write.
+/// Every status line names the issue (`title updated: api#12`).
 /// `done_msg` takes `impl Into<String>` rather than `&'static str` so a
 /// caller can report a destination or other runtime detail (the move
 /// mutation's "moved to {target}") without every other call site needing to
@@ -572,6 +575,7 @@ pub(crate) fn with_issue<F, Fut>(
     app: &mut App,
     client: &Provider,
     tx: &mpsc::UnboundedSender<AppEvent>,
+    target: &MutationTarget,
     done_msg: impl Into<String> + Send + 'static,
     after: AfterMutation,
     op: F,
@@ -579,66 +583,75 @@ pub(crate) fn with_issue<F, Fut>(
     F: FnOnce(Provider, String) -> Fut + Send + 'static,
     Fut: Future<Output = crate::provider::error::Result<()>> + Send,
 {
-    mutate_selected(app, client, tx, op, move |id, ()| AppEvent::MutationDone {
-        msg: done_msg.into(),
-        issue_id: Some(id),
-        after,
+    let label = target.label();
+    mutate_target(app, client, tx, target, op, move |id, ()| {
+        AppEvent::MutationDone {
+            msg: format!("{}: {label}", done_msg.into()),
+            issue_id: Some(id),
+            after,
+        }
     });
 }
 
 /// Spawn an issue-level mutation (state, title, body, assignees, labels)
-/// against the selected issue. The provider reports the issue as it stands
-/// after the write, and `IssuePatched` replaces that one list entry — no org
-/// refetch, which could read a replica that has not seen the write yet.
+/// against `target`. The provider reports the issue as it stands after the
+/// write, and `IssuePatched` replaces that one list entry — no org refetch,
+/// which could read a replica that has not seen the write yet. An issue no
+/// longer loaded is written all the same; the patch just finds no entry.
 pub(crate) fn with_issue_patch<F, Fut>(
     app: &mut App,
     client: &Provider,
     tx: &mpsc::UnboundedSender<AppEvent>,
+    target: &MutationTarget,
     done_msg: impl Into<String> + Send + 'static,
     op: F,
 ) where
     F: FnOnce(Provider, String) -> Fut + Send + 'static,
     Fut: Future<Output = crate::provider::error::Result<Issue>> + Send,
 {
-    mutate_selected(app, client, tx, op, move |_, issue| {
+    let label = target.label();
+    mutate_target(app, client, tx, target, op, move |_, issue| {
         AppEvent::IssuePatched {
-            msg: done_msg.into(),
+            msg: format!("{}: {label}", done_msg.into()),
             issue: Box::new(issue),
         }
     });
 }
 
-/// Move the selected issue (#226): like [`with_issue_patch`], but the issue
-/// that comes back may have a new id and lives in `target`, so it lands as
+/// Move `target` (#226): like [`with_issue_patch`], but the issue that comes
+/// back may have a new id and lives in `destination`, so it lands as
 /// `IssueMoved` and is placed rather than patched. No org refetch.
 pub(crate) fn with_issue_move<F, Fut>(
     app: &mut App,
     client: &Provider,
     tx: &mpsc::UnboundedSender<AppEvent>,
+    target: &MutationTarget,
     done_msg: impl Into<String> + Send + 'static,
-    target: String,
+    destination: String,
     op: F,
 ) where
     F: FnOnce(Provider, String) -> Fut + Send + 'static,
     Fut: Future<Output = crate::provider::error::Result<Issue>> + Send,
 {
-    mutate_selected(app, client, tx, op, move |from_id, issue| {
+    let label = target.label();
+    mutate_target(app, client, tx, target, op, move |from_id, issue| {
         AppEvent::IssueMoved {
-            msg: done_msg.into(),
+            msg: format!("{}: {label}", done_msg.into()),
             from_id,
-            target,
+            target: destination,
             issue: Box::new(issue),
         }
     });
 }
 
 /// The shared half of [`with_issue`] and [`with_issue_patch`] (#232): run
-/// `op` against the selected issue's id, then report `done(id, value)` or
-/// `MutationFailed`. A no-op with nothing selected.
-fn mutate_selected<T, F, Fut>(
+/// `op` against `target`'s id, then report `done(id, value)` or
+/// `MutationFailed`, which names the issue too.
+fn mutate_target<T, F, Fut>(
     app: &mut App,
     client: &Provider,
     tx: &mpsc::UnboundedSender<AppEvent>,
+    target: &MutationTarget,
     op: F,
     done: impl FnOnce(String, T) -> AppEvent + Send + 'static,
 ) where
@@ -646,18 +659,47 @@ fn mutate_selected<T, F, Fut>(
     F: FnOnce(Provider, String) -> Fut + Send + 'static,
     Fut: Future<Output = crate::provider::error::Result<T>> + Send,
 {
-    let Some(issue) = app.selected_issue() else {
-        return;
-    };
-    let id = issue.id.clone();
+    let id = target.id.clone();
+    let label = target.label();
     let client = client.clone();
     let tx = tx.clone();
-    app.status = Some("working…".into());
+    app.status = Some(format!("working… {label}"));
     tokio::spawn(async move {
         let msg = match op(client, id.clone()).await {
             Ok(value) => done(id, value),
-            Err(e) => AppEvent::MutationFailed(e.to_string()),
+            Err(e) => AppEvent::MutationFailed {
+                subject: Some(label),
+                error: e.to_string(),
+            },
         };
         let _ = tx.send(msg);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    /// #294: a write is told its target when its popup opens. If this file
+    /// reads the selection again, a refresh under an open popup can retarget
+    /// a write, which is what the whole `MutationTarget` exists to stop.
+    #[test]
+    fn spawn_never_reads_the_selection() {
+        let source = include_str!("spawn.rs");
+        // Split on the module opener alone: Windows checks the file out with
+        // CRLF, so a marker spanning a newline would never match there.
+        let (production, _) = source
+            .split_once("mod tests {")
+            .expect("test module marker");
+        for needle in [
+            "selected_issue",
+            "selected_target",
+            "selected_repo",
+            "selected_home",
+            "app.selected",
+        ] {
+            assert!(
+                !production.contains(needle),
+                "spawn.rs reads the selection ({needle}): take a MutationTarget instead"
+            );
+        }
+    }
 }

@@ -43,7 +43,7 @@ There was no way to move an issue filed in the wrong repo to the right one witho
 
 **`src/tui/event/keys/move_issue.rs`** (new)
 - `handle_move_picker_key`: Enter on a target captures `PendingMove` and enters `Mode::ConfirmMove`; Esc cancels.
-- `handle_confirm_move_key`: mirrors `handle_confirm_key` (arrow/Tab/h/l toggle focus, `y`/Enter-on-Yes commits, `n`/Esc/Enter-on-No cancels). Commit re-checks the captured issue id against the current selection before dispatching — the same "still the target?" guard `handle_priority_set_key`/`handle_labels_set_key` already use — and reports `"selection changed — issue not moved"` if it drifted.
+- `handle_confirm_move_key`: mirrors `handle_confirm_key` (arrow/Tab/h/l toggle focus, `y`/Enter-on-Yes commits, `n`/Esc/Enter-on-No cancels). The issue was recorded when the picker opened (`picker.move_from`, a `MutationTarget`, #294) and rides in `PendingMove`, so the move acts on it whatever the selection is by the time `y` is pressed; the status line names it. (Before #294 a drifted selection abandoned the move with `selection changed — issue not moved`.) See [mutation-targets.md](mutation-targets.md).
 
 **`src/tui/event/keys/normal.rs`**
 - `m`: no-op on a repo header (no selected issue); a status message if `!client.supports_move()`; a status message if `move_targets()` is empty (single-repo org); otherwise opens the picker.

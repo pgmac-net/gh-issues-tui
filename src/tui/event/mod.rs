@@ -114,7 +114,12 @@ pub enum AppEvent {
         repo: String,
         number: u64,
     },
-    MutationFailed(String),
+    /// A write failed. `subject` names the issue it was for (`repo#N`), when
+    /// there was one — creating an issue has none yet (#294).
+    MutationFailed {
+        subject: Option<String>,
+        error: String,
+    },
     /// Per-repo picker options for the new-issue form.
     FormOptions {
         repo: String,
@@ -611,6 +616,15 @@ pub(crate) fn comments_refresh_target(app: &App) -> Option<String> {
     app.selected_issue().map(|i| i.id.clone())
 }
 
+/// The thread to refetch after a comment write: the issue the write went to
+/// (#294), not whichever is selected now, and only while the pane is open.
+pub(crate) fn written_thread_refresh(app: &App, written: Option<&str>) -> Option<String> {
+    if !app.detail.open {
+        return None;
+    }
+    written.map(str::to_string)
+}
+
 /// Open the set-priority picker on `options`, highlighting the issue's
 /// current priority label. `options` always holds `\u{2014}` plus at least one
 /// label — a list with nothing to pick is handled by [`no_priority_options`].
@@ -869,7 +883,7 @@ pub(crate) fn handle_app_event(
             }
             if !should_fetch {
                 app.rate_limit_error = Some("rate limited — refetch skipped until reset".into());
-            } else if let Some(id) = comments_refresh_target(app) {
+            } else if let Some(id) = written_thread_refresh(app, issue_id.as_deref()) {
                 // The mutation changed the comment thread itself, so the
                 // cached copy is known-stale — drop it before refetching.
                 app.invalidate_comments(&id);
@@ -935,11 +949,14 @@ pub(crate) fn handle_app_event(
                 spawn_fetch(client, app, tx);
             }
         }
-        AppEvent::MutationFailed(e) => {
-            if e.starts_with(RATE_LIMIT_MSG_PREFIX) {
-                app.rate_limit_error = Some(e.clone());
+        AppEvent::MutationFailed { subject, error } => {
+            if error.starts_with(RATE_LIMIT_MSG_PREFIX) {
+                app.rate_limit_error = Some(error.clone());
             }
-            app.status = Some(format!("update failed: {e}"));
+            app.status = Some(match subject {
+                Some(s) => format!("update failed ({s}): {error}"),
+                None => format!("update failed: {error}"),
+            });
         }
         AppEvent::FormOptions { repo, result } => match result {
             Ok(options) => app.set_form_options(&repo, options),
@@ -958,10 +975,13 @@ pub(crate) fn handle_app_event(
             // Stale unless we are still in Normal mode waiting on this
             // issue's options with the selection unmoved.
             if app.mode != Mode::Normal
-                || app.picker.priority_issue.as_deref() != Some(issue_id.as_str())
+                || app.picker.priority_issue.as_ref().map(|t| t.id.as_str())
+                    != Some(issue_id.as_str())
                 || app.selected_issue().is_none_or(|i| i.id != issue_id)
             {
-                if app.picker.priority_issue.as_deref() == Some(issue_id.as_str()) {
+                if app.picker.priority_issue.as_ref().map(|t| t.id.as_str())
+                    == Some(issue_id.as_str())
+                {
                     app.picker.priority_issue = None;
                 }
                 return;
@@ -1009,10 +1029,13 @@ pub(crate) fn handle_app_event(
             // Same staleness rule as `PriorityOptions`: only useful while
             // that issue's picker is still the one being waited on.
             if app.mode != Mode::Normal
-                || app.picker.priority_issue.as_deref() != Some(issue_id.as_str())
+                || app.picker.priority_issue.as_ref().map(|t| t.id.as_str())
+                    != Some(issue_id.as_str())
                 || app.selected_issue().is_none_or(|i| i.id != issue_id)
             {
-                if app.picker.priority_issue.as_deref() == Some(issue_id.as_str()) {
+                if app.picker.priority_issue.as_ref().map(|t| t.id.as_str())
+                    == Some(issue_id.as_str())
+                {
                     app.picker.priority_issue = None;
                 }
                 // The answers are kept even so. They cost a request, and
@@ -1041,10 +1064,11 @@ pub(crate) fn handle_app_event(
             // Stale unless we are still in Normal mode waiting on this
             // issue's options with the selection unmoved.
             if app.mode != Mode::Normal
-                || app.picker.label_issue.as_deref() != Some(issue_id.as_str())
+                || app.picker.label_issue.as_ref().map(|t| t.id.as_str()) != Some(issue_id.as_str())
                 || app.selected_issue().is_none_or(|i| i.id != issue_id)
             {
-                if app.picker.label_issue.as_deref() == Some(issue_id.as_str()) {
+                if app.picker.label_issue.as_ref().map(|t| t.id.as_str()) == Some(issue_id.as_str())
+                {
                     app.picker.label_issue = None;
                 }
                 return;
@@ -1128,9 +1152,9 @@ pub(crate) mod prelude {
         App, BodyEditor, CommentFocus, ConfirmChoice, DetailGeometry, EditorState, EditorTarget,
         FetchTarget, Focus, HarnessConfirm, ISSUE_FORM_CANCEL_ROW, ISSUE_FORM_CREATE_ROW,
         ISSUE_FORM_LABEL_WIDTH, InputKind, InputState, IssueForm, LaunchAction, Loaded, Mode,
-        PendingMove, PendingPriority, ProjectWork, RefreshTarget, RepoFetch, RunsFetch, RunsWork,
-        SessionId, TreeRight, issue_form_width, options_are_convention, priority_label_set,
-        ranked_label_set,
+        MutationTarget, PendingMove, PendingPriority, ProjectWork, RefreshTarget, RepoFetch,
+        RunsFetch, RunsWork, SessionId, TreeRight, issue_form_width, options_are_convention,
+        priority_label_set, ranked_label_set,
     };
     pub use crate::tui::harness::{HarnessRegistry, HarnessSettings};
     pub use crate::tui::{layout, ui};
@@ -1281,8 +1305,22 @@ mod tests {
     #[test]
     fn a_failed_mutation_says_what_failed() {
         let (mut app, _) = app_with_issue(&[]);
-        send(&mut app, AppEvent::MutationFailed("boom".into()));
+        send(
+            &mut app,
+            AppEvent::MutationFailed {
+                subject: None,
+                error: "boom".into(),
+            },
+        );
         assert_eq!(app.status.as_deref(), Some("update failed: boom"));
+        send(
+            &mut app,
+            AppEvent::MutationFailed {
+                subject: Some("api#12".into()),
+                error: "boom".into(),
+            },
+        );
+        assert_eq!(app.status.as_deref(), Some("update failed (api#12): boom"));
     }
 
     #[test]
@@ -1928,6 +1966,22 @@ mod tests {
         let (mut app, issue_id) = app_with_issue(&[]);
         app.detail.open = true;
         assert_eq!(comments_refresh_target(&app), Some(issue_id));
+    }
+
+    /// #294: after a comment write the thread to refetch is the written
+    /// issue's, even when the selection has since moved off it.
+    #[test]
+    fn a_comment_write_refetches_the_thread_of_the_issue_it_wrote() {
+        let (mut app, issue_id) = app_with_issue(&[]);
+        app.detail.open = true;
+        app.selected = 0; // selection elsewhere: a header
+        assert_eq!(comments_refresh_target(&app), None);
+        assert_eq!(
+            written_thread_refresh(&app, Some(&issue_id)),
+            Some(issue_id.clone())
+        );
+        app.detail.open = false;
+        assert_eq!(written_thread_refresh(&app, Some(&issue_id)), None);
     }
 
     #[test]
