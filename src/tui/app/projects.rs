@@ -152,6 +152,10 @@ impl App {
         if self.projects.items_in_flight == Some(number) {
             self.projects.items_in_flight = None;
         }
+        // The rows are rebuilt under whatever is open: a confirm or an input
+        // acting on "the selected issue" must still find the same one, so the
+        // selection follows the issue, not the row index (as `set_data` does).
+        let key = self.selected_key();
         let Some(filter) = self
             .filters
             .project
@@ -172,6 +176,7 @@ impl App {
         self.data_gen += 1;
         self.rebuild_rows();
         self.expand_single_visible();
+        self.reselect(key);
     }
 
     /// Enter on the filter menu's project row: the picker, or a fetch of the
@@ -309,13 +314,25 @@ mod tests {
         a.set_data(vec![RepoIssues {
             repo: "r".into(),
             repo_url: "ru".into(),
-            issues: vec![
-                Issue::fixture("I_1", 1),
-                Issue::fixture("I_2", 2),
-                Issue::fixture("I_3", 3),
-            ],
+            issues: (1..=3).map(|n| issue(&format!("I_{n}"), n)).collect(),
         }]);
         a
+    }
+
+    /// Issue `n` was updated `n` minutes after a fixed base, so the default
+    /// newest-first sort is `3, 2, 1` on every platform. Separate
+    /// `Utc::now()` calls can tie on a coarse clock (macOS), and a tie keeps
+    /// insertion order.
+    fn issue(id: &str, n: u64) -> Issue {
+        let base = chrono::DateTime::parse_from_rfc3339("2026-12-01T00:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        let at = base + chrono::TimeDelta::minutes(n as i64);
+        Issue {
+            created_at: at,
+            updated_at: at,
+            ..Issue::fixture(id, n)
+        }
     }
 
     fn sre() -> ProjectRef {
@@ -334,6 +351,7 @@ mod tests {
             .into_iter()
             .collect(),
             other: 5,
+            statuses: vec!["Backlog".into(), "In Progress".into(), "Done".into()],
         }
     }
 
@@ -413,6 +431,24 @@ mod tests {
         a.apply_project_items("org", 2, Err("boom".into()));
         assert!(a.filters.project.as_ref().unwrap().items.is_some());
         assert_eq!(visible(&a), vec![3, 1]);
+    }
+
+    #[test]
+    fn a_refresh_that_changes_membership_keeps_the_selected_issue() {
+        let mut a = app();
+        filtered(&mut a);
+        a.apply_project_items("org", 2, Ok(items()));
+        // Rows: header, #3, #1. Select #1, then a refresh adds #2 above it.
+        a.selected = 2;
+        assert_eq!(a.selected_issue().unwrap().id, "I_1");
+        let mut more = items();
+        more.issues.insert("I_2".into(), None);
+        a.apply_project_items("org", 2, Ok(more));
+        assert_eq!(
+            a.selected_issue().unwrap().id,
+            "I_1",
+            "a pending confirm or input must not retarget"
+        );
     }
 
     #[test]

@@ -83,6 +83,8 @@ impl App {
             detail_focused,
             runs_tab,
             runs_group: self.repo_runs.group.label().to_string(),
+            board: self.board,
+            collapsed_statuses: sorted(&self.collapsed_statuses),
         }
     }
 
@@ -93,6 +95,9 @@ impl App {
             Row::RepoHeader { repo_idx } => {
                 Some(Selected::Repo(self.repos.get(*repo_idx)?.repo.clone()))
             }
+            Row::StatusHeader { group } => Some(Selected::Status(
+                self.status_groups.get(*group)?.key().to_string(),
+            )),
             row => self
                 .row_issue_id(row)
                 .map(|id| Selected::Issue(id.to_string())),
@@ -133,6 +138,9 @@ impl App {
         self.collapsed = l.collapsed.iter().cloned().collect();
         self.seen_repos = l.seen_repos.iter().cloned().collect();
         self.collapsed_issues = l.collapsed_issues.iter().cloned().collect();
+        // Needs a project to act on; until one has its items it waits (#288).
+        self.board = l.board;
+        self.collapsed_statuses = l.collapsed_statuses.iter().cloned().collect();
         self.folded_comments = l.folded_comments.iter().cloned().collect();
         // Needs no data, so it applies at once (#266).
         // A configured grouping beats the saved one (#271).
@@ -166,6 +174,7 @@ impl App {
                     self.selected = idx;
                 }
             }
+            Some(Selected::Status(key)) => self.select_status_header(key),
             None => {}
         }
         self.list_top.set(r.list_top);

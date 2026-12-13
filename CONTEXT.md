@@ -105,3 +105,7 @@ Terms used across this repo's code and docs.
 **Project status**: an item's value for the project's `Status` single-select field (`Backlog`, `Done`). Shown as a badge only while the project filter is on. *Avoid*: "status" alone, which is the `status:*` label filter.
 
 **Project filter**: the filter editor's `project` row: only issues the project holds pass. A narrowing filter over the loaded list; it never fetches issues to find items the list lacks. Its membership comes from the project's own items, fetched apart from the issue list.
+
+**Board view** (#288): the list grouped by project status instead of repo, toggled with `v` while a project filter is on (`App.board`; `board_active()` says whether it is in effect). *Avoid*: "board" for GitHub's own board layout, which this only mirrors.
+
+**Status group**: one project status's issues in the board view, under a `Row::StatusHeader`. Flat: no sub-issue nesting, no context rows. **No status** is the group for issues without one, keyed `""`. *Avoid*: "column".

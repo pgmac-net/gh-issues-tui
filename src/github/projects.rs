@@ -45,6 +45,9 @@ pub(super) const PROJECT_ITEMS_QUERY: &str =
   repositoryOwner(login: $org) {
     ... on ProjectV2Owner {
       projectV2(number: $number) {
+        field(name: \"Status\") {
+          ... on ProjectV2SingleSelectField { options { name } }
+        }
         items(first: 100, after: $cursor) {
           pageInfo { hasNextPage endCursor }
           nodes {
@@ -156,6 +159,9 @@ impl Client {
                     "no project #{number} in {org}"
                 )));
             }
+            if cursor.is_none() {
+                items.statuses = status_options(&owner);
+            }
             let conn: ItemsConn = parse_at(&owner, &["projectV2", "items"])?;
             fold_items(&mut items, conn.nodes);
             if !conn.page_info.has_next_page {
@@ -192,6 +198,22 @@ fn fold_items(items: &mut ProjectItems, nodes: Vec<Option<ItemNode>>) {
             _ => items.other += 1,
         }
     }
+}
+
+/// The project's `Status` options in board order (#288): none when there
+/// is no such field, or it is not single-select (the fragment then selects
+/// nothing).
+fn status_options(owner: &Value) -> Vec<String> {
+    owner
+        .pointer("/projectV2/field/options")
+        .and_then(Value::as_array)
+        .map(|opts| {
+            opts.iter()
+                .filter_map(|o| o.get("name").and_then(Value::as_str))
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// A missing `read:project` becomes [`ProviderError::MissingScope`], which
@@ -264,6 +286,20 @@ mod tests {
             mapped.to_string(),
             "token lacks read:project: gh auth refresh -s read:project"
         );
+    }
+
+    #[test]
+    fn status_options_keep_the_projects_order() {
+        let owner = json!({ "projectV2": { "field": { "options": [
+            { "name": "Backlog" }, { "name": "In Progress" }, { "name": "Done" }
+        ] } } });
+        assert_eq!(
+            status_options(&owner),
+            vec!["Backlog", "In Progress", "Done"]
+        );
+        // No Status field, or one that is not single-select.
+        assert!(status_options(&json!({ "projectV2": { "field": null } })).is_empty());
+        assert!(status_options(&json!({ "projectV2": { "field": {} } })).is_empty());
     }
 
     #[test]

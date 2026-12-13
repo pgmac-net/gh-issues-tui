@@ -56,7 +56,9 @@ impl App {
                     RefreshTarget::Repo(r.repo.clone())
                 })
             }
-            None => RefreshTarget::Filtered,
+            // A Status group spans repos (#288): the filtered scope, which
+            // refreshes the project's items too.
+            Some(Row::StatusHeader { .. }) | None => RefreshTarget::Filtered,
         }
     }
 

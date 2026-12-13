@@ -5,6 +5,9 @@ use super::detail::{
 };
 use super::harness::{HarnessCtx, open_harness_picker, open_session_picker};
 
+/// What `n` and `O` say on a Status header (#288), which spans repos.
+const NO_REPO_HERE: &str = "no repo here — v for repo groups";
+
 pub(crate) fn handle_normal_key(
     app: &mut App,
     key: KeyEvent,
@@ -194,6 +197,11 @@ pub(crate) fn handle_normal_key(
         // `Enter` on a repo header opens the workflows pane; only `Space`
         // folds the group (#273). With nothing selected it does nothing.
         KeyCode::Enter if app.focus == Focus::List && app.selected_is_header() => {
+            // A Status group has no workflows (#288): Enter folds it.
+            if app.selected_is_status_header() {
+                nav(app, client, tx, App::toggle_collapse);
+                return;
+            }
             if !app.selected_is_repo_header() {
                 return;
             }
@@ -273,9 +281,11 @@ pub(crate) fn handle_normal_key(
             }
         },
         // The repo workflows view's grouping and next page (#266).
+        // In the list: group by project Status or by repo (#288).
         KeyCode::Char('v') => match app.focus {
             Focus::Detail if app.repo_view_showing() => app.cycle_repo_grouping(),
-            _ => {}
+            Focus::Detail => {}
+            Focus::List => nav(app, client, tx, App::toggle_board),
         },
         KeyCode::Char('L') => {
             if app.focus == Focus::Detail
@@ -336,6 +346,9 @@ pub(crate) fn handle_normal_key(
                     Err(e) => app.status = Some(format!("copy failed: {e}")),
                 }
             }
+        }
+        KeyCode::Char('O') if app.selected_is_status_header() => {
+            app.status = Some(NO_REPO_HERE.into());
         }
         KeyCode::Char('O') => {
             // An outside sub-issue's repo is its own (#261), read from its URL.
@@ -411,6 +424,9 @@ pub(crate) fn handle_normal_key(
                 app.status = Some("loading priorities…".into());
                 spawn_priority_options(client, app.org.clone(), repo, issue_id, tx);
             }
+        }
+        KeyCode::Char('n') if app.selected_is_status_header() => {
+            app.status = Some(NO_REPO_HERE.into());
         }
         KeyCode::Char('n') => {
             if let Some(repo) = app.selected_repo().map(|r| r.repo.clone()) {
@@ -684,6 +700,45 @@ mod tests {
         assert!(matches!(app.rows[app.selected], Row::Issue { .. }));
         assert_eq!(app.selected_issue().map(|i| i.number), Some(10));
         assert_eq!(app.selected_repo().map(|r| r.repo.as_str()), Some("api"));
+    }
+
+    /// #288: `v` switches the list between repo and Status groups.
+    #[tokio::test]
+    async fn v_toggles_the_board_in_the_list() {
+        let mut app = crate::tui::app::board_test_app();
+        assert!(app.board_active());
+        press(&mut app, key(KeyCode::Char('v')));
+        assert!(!app.board_active());
+        assert!(matches!(app.rows[0], Row::RepoHeader { .. }));
+        press(&mut app, key(KeyCode::Char('v')));
+        assert!(matches!(app.rows[0], Row::StatusHeader { .. }));
+    }
+
+    /// #288: a Status header has no workflows view, so `Enter` folds it, like
+    /// `Space`; `n` and `O` name no repo.
+    #[tokio::test]
+    async fn keys_on_a_status_header() {
+        let mut app = crate::tui::app::board_test_app();
+        app.selected = 0; // H Backlog
+        press(&mut app, key(KeyCode::Enter));
+        assert!(app.collapsed_statuses.contains("Backlog"));
+        assert!(!app.detail.open, "no workflows view");
+        press(&mut app, key(KeyCode::Char(' ')));
+        assert!(app.collapsed_statuses.is_empty());
+
+        for code in [KeyCode::Char('n'), KeyCode::Char('O')] {
+            app.status = None;
+            press(&mut app, key(code));
+            assert_eq!(app.status.as_deref(), Some(NO_REPO_HERE), "{code:?}");
+            assert!(app.issue_form.is_none());
+        }
+
+        // `←` on an issue goes to its Status header; `→` back to the first.
+        app.selected = 2; // api#2 under Backlog
+        press(&mut app, key(KeyCode::Left));
+        assert!(app.selected_is_status_header());
+        press(&mut app, key(KeyCode::Right));
+        assert_eq!(app.selected, 1);
     }
 
     /// #234: Space on a stub acts on the tree node, never the repo group.

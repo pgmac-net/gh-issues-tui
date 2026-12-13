@@ -7,6 +7,7 @@ use ratatui::widgets::ListState;
 
 /// Title colour: the priority label's own colour when one is set, default otherwise.
 pub(super) fn draw_list(f: &mut Frame, app: &App, t: &Theme, area: Rect) {
+    let board = app.board_active();
     let items: Vec<ListItem> = app
         .rows
         .iter()
@@ -29,17 +30,38 @@ pub(super) fn draw_list(f: &mut Frame, app: &App, t: &Theme, area: Rect) {
                     ),
                 ]))
             }
+            // A project Status group on the board (#288).
+            Row::StatusHeader { group } => {
+                let g = &app.status_groups[*group];
+                let arrow = if app.collapsed_statuses.contains(g.key()) {
+                    "▸"
+                } else {
+                    "▾"
+                };
+                ListItem::new(Line::from(vec![
+                    Span::styled(
+                        format!("{arrow} {}", g.label()),
+                        Style::default().fg(t.accent).add_modifier(Modifier::BOLD),
+                    ),
+                    Span::styled(format!("  ({})", g.count), Style::default().fg(t.dim)),
+                ]))
+            }
             Row::Issue {
                 repo_idx,
                 issue_idx,
                 depth,
                 branch,
             } => {
-                let issue = &app.repos[*repo_idx].issues[*issue_idx];
+                let repo = &app.repos[*repo_idx];
+                let issue = &repo.issues[*issue_idx];
                 issue_item(
                     issue,
                     &tree_lead(app, &issue.id, *depth, *branch),
-                    app.project_status(&issue.id),
+                    IssueTags {
+                        status: app.project_status(&issue.id),
+                        // Status groups mix repos, so a row names its own.
+                        repo: board.then_some(repo.repo.as_str()),
+                    },
                     t,
                 )
             }
@@ -99,12 +121,22 @@ fn progress_span(issue: &Issue, style: Style) -> Option<Span<'static>> {
         .map(|p| Span::styled(format!("  {}/{}", p.completed, p.total), style))
 }
 
-/// One issue row. `status` is its project Status (#286), drawn as a badge
-/// after the number while a project filter is on.
+/// What an issue row adds around its number, beyond the issue itself.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct IssueTags<'a> {
+    /// Its project Status (#286), drawn as a badge after the number while a
+    /// project filter is on.
+    pub status: Option<&'a str>,
+    /// Its repo, drawn before the number on the board (#288), where groups
+    /// mix repos.
+    pub repo: Option<&'a str>,
+}
+
+/// One issue row.
 pub(super) fn issue_item(
     issue: &Issue,
     lead: &str,
-    status: Option<&str>,
+    tags: IssueTags<'_>,
     t: &Theme,
 ) -> ListItem<'static> {
     let state_span = match issue.state {
@@ -116,9 +148,15 @@ pub(super) fn issue_item(
     let mut spans = vec![
         Span::raw(lead.to_string()),
         state_span,
-        Span::styled(format!(" #{:<5}", issue.number), Style::default().fg(t.dim)),
+        Span::styled(
+            match tags.repo {
+                Some(repo) => format!(" {repo}#{} ", issue.number),
+                None => format!(" #{:<5}", issue.number),
+            },
+            Style::default().fg(t.dim),
+        ),
     ];
-    if let Some(s) = status {
+    if let Some(s) = tags.status {
         spans.push(Span::styled(
             format!("[{s}] "),
             Style::default().fg(t.accent).add_modifier(Modifier::BOLD),
@@ -300,8 +338,9 @@ pub(super) fn draw_info_bar(f: &mut Frame, app: &App, t: &Theme, area: Rect) {
     // Which project the list is narrowed to, and how much of it the list
     // holds (#286), so items outside the loaded list never vanish silently.
     if let Some(p) = app.project_indicator() {
+        let board = if app.board_active() { " · board" } else { "" };
         spans.push(Span::styled(
-            format!("  {p}"),
+            format!("  {p}{board}"),
             Style::default().fg(t.accent),
         ));
     }

@@ -54,6 +54,22 @@ impl App {
             collapsed: &self.collapsed_issues,
             rank: &rank,
         };
+        // The board view (#288): Status groups, flat, instead of repo groups.
+        if self.board_active() {
+            let header = self.selected_status_header_key();
+            let (rows, groups) = self.board_rows(&passing, repo_exact, &rank);
+            self.rows = rows;
+            self.status_groups = groups;
+            if self.selected >= self.rows.len() {
+                self.selected = self.rows.len().saturating_sub(1);
+            }
+            // A selected header keeps its place, which no issue id can do.
+            if let Some(key) = header {
+                self.select_status_header(&key);
+            }
+            return;
+        }
+        self.status_groups.clear();
         let mut rows = Vec::new();
         for (ri, repo) in self.repos.iter().enumerate() {
             if !self.filters.repo_matches(&repo.repo, repo_exact) {
@@ -145,11 +161,24 @@ impl App {
 
     /// The repo group the selection is in. For a context row from another
     /// repo this is the group it is drawn in, not its own repo.
+    /// On the board (#288) a Status header has no repo, and an issue row's
+    /// repo is its own.
     pub fn selected_repo(&self) -> Option<&RepoIssues> {
         match self.rows.get(self.selected)? {
             Row::Issue { repo_idx, .. }
             | Row::Context { repo_idx, .. }
             | Row::RepoHeader { repo_idx } => self.repos.get(*repo_idx),
+            Row::StatusHeader { .. } => None,
+        }
+    }
+
+    /// The key of the Status header the selection is on, if it is on one.
+    fn selected_status_header_key(&self) -> Option<String> {
+        match self.rows.get(self.selected)? {
+            Row::StatusHeader { group } => {
+                self.status_groups.get(*group).map(|g| g.key().to_string())
+            }
+            _ => None,
         }
     }
 
@@ -193,6 +222,11 @@ impl App {
     }
 
     pub fn toggle_collapse(&mut self) {
+        if let Some(key) = self.selected_status_group().map(|g| g.key().to_string()) {
+            let collapsed = !self.collapsed_statuses.contains(&key);
+            self.set_status_collapsed(collapsed);
+            return;
+        }
         if let Some(repo) = self.selected_repo().map(|r| r.repo.clone()) {
             if !self.collapsed.remove(&repo) {
                 self.collapsed.insert(repo);
@@ -202,6 +236,10 @@ impl App {
     }
 
     pub fn set_current_collapsed(&mut self, collapsed: bool) {
+        if self.board_active() {
+            self.set_status_collapsed(collapsed);
+            return;
+        }
         if let Some(repo) = self.selected_repo().map(|r| r.repo.clone()) {
             if collapsed {
                 self.collapsed.insert(repo.clone());
@@ -230,7 +268,9 @@ impl App {
     pub fn tree_left(&mut self) {
         match self.rows.get(self.selected) {
             Some(Row::Issue { .. } | Row::Context { .. }) => self.tree_left_node(),
-            Some(Row::RepoHeader { .. }) if !self.selected_group_collapsed() => {
+            Some(Row::RepoHeader { .. } | Row::StatusHeader { .. })
+                if !self.selected_group_collapsed() =>
+            {
                 self.set_current_collapsed(true);
             }
             _ => {}
@@ -245,10 +285,12 @@ impl App {
     pub fn tree_right(&mut self) -> TreeRight {
         match self.rows.get(self.selected) {
             Some(Row::Issue { .. } | Row::Context { .. }) => return self.tree_right_node(),
-            Some(Row::RepoHeader { .. }) if self.selected_group_collapsed() => {
+            Some(Row::RepoHeader { .. } | Row::StatusHeader { .. })
+                if self.selected_group_collapsed() =>
+            {
                 self.set_current_collapsed(false);
             }
-            Some(Row::RepoHeader { .. }) => self.select_first_issue(),
+            Some(Row::RepoHeader { .. } | Row::StatusHeader { .. }) => self.select_first_issue(),
             None => {}
         }
         TreeRight::Handled
@@ -256,12 +298,25 @@ impl App {
 
     /// Whether the selected row's repo group is collapsed.
     fn selected_group_collapsed(&self) -> bool {
+        if let Some(g) = self.selected_status_group() {
+            return self.collapsed_statuses.contains(g.key());
+        }
         self.selected_repo()
             .is_some_and(|r| self.collapsed.contains(&r.repo))
     }
 
     /// Move the selection from an issue up to its repo's header row.
     pub fn select_repo_header(&mut self) {
+        // On the board the header above an issue is its Status group's.
+        if self.board_active() {
+            if let Some(idx) = self.rows[..self.selected]
+                .iter()
+                .rposition(|r| matches!(r, Row::StatusHeader { .. }))
+            {
+                self.selected = idx;
+            }
+            return;
+        }
         if let Some(Row::Issue { repo_idx, .. } | Row::Context { repo_idx, .. }) =
             self.rows.get(self.selected)
         {
@@ -278,6 +333,12 @@ impl App {
     /// Move the selection from an expanded header down to its first issue.
     /// An empty group has none, so the selection stays on the header.
     pub fn select_first_issue(&mut self) {
+        if matches!(self.rows.get(self.selected), Some(Row::StatusHeader { .. }))
+            && matches!(self.rows.get(self.selected + 1), Some(Row::Issue { .. }))
+        {
+            self.selected += 1;
+            return;
+        }
         if let Some(Row::RepoHeader { repo_idx }) = self.rows.get(self.selected)
             && matches!(self.rows.get(self.selected + 1),
                 Some(Row::Issue { repo_idx: r, .. } | Row::Context { repo_idx: r, .. })
@@ -289,6 +350,20 @@ impl App {
 
     /// `[` / `]`: every repo group and every sub-issue branch (#234).
     pub fn set_all_collapsed(&mut self, collapsed: bool) {
+        // On the board, `[`/`]` fold the Status groups (#288).
+        if self.board_active() {
+            if collapsed {
+                self.collapsed_statuses = self
+                    .status_groups
+                    .iter()
+                    .map(|g| g.key().to_string())
+                    .collect();
+            } else {
+                self.collapsed_statuses.clear();
+            }
+            self.rebuild_rows();
+            return;
+        }
         if collapsed {
             self.collapsed = self.repos.iter().map(|r| r.repo.clone()).collect();
             self.collapsed_issues = self.all_branch_ids();
@@ -348,7 +423,7 @@ impl App {
                 | Row::Context { repo_idx, .. }
                 | Row::RepoHeader { repo_idx },
             ) => *repo_idx,
-            None => 0,
+            Some(Row::StatusHeader { .. }) | None => 0,
         };
         let n = self.repos.len();
         let mut found: Option<usize> = None;
@@ -391,6 +466,10 @@ impl App {
             .map(|i| i.id.clone());
         if let Some(id) = &target_id {
             self.reveal_issue(id);
+            // On the board, its Status group too (#288).
+            if let Some(key) = self.status_key_of(id) {
+                self.collapsed_statuses.remove(&key);
+            }
         }
         self.rebuild_rows();
 

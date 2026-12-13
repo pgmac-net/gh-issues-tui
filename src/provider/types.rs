@@ -118,6 +118,11 @@ impl ProjectRef {
 pub struct ProjectItems {
     pub issues: std::collections::HashMap<String, Option<String>>,
     pub other: usize,
+    /// The project's `Status` options in its own order (#288), which the
+    /// board view groups by. Empty when the project has no single-select
+    /// Status field, or in a snapshot written before it was read.
+    #[serde(default)]
+    pub statuses: Vec<String>,
 }
 
 impl ProjectItems {
