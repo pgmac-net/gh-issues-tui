@@ -197,10 +197,8 @@ impl App {
         if self.projects.items_in_flight == Some(number) {
             self.projects.items_in_flight = None;
         }
-        // The rows are rebuilt under whatever is open: a confirm or an input
-        // acting on "the selected issue" must still find the same one, so the
-        // selection follows the issue, not the row index (as `set_data` does).
-        let key = self.selected_key();
+        // The rows are rebuilt under whatever is open; the rebuild keeps the
+        // selection on its issue, not the row index (#276).
         let Some(filter) = self
             .filters
             .project
@@ -221,7 +219,6 @@ impl App {
         self.data_gen += 1;
         self.rebuild_rows();
         self.expand_single_visible();
-        self.reselect(key);
         if let Some((id, open)) = self.projects.resume_pr.take() {
             self.reselect(Some(id));
             if open && self.selected_project_pr().is_some() && !self.detail.open {

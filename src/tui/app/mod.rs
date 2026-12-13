@@ -37,6 +37,7 @@ mod run_tree;
 pub mod runs;
 mod scope;
 pub mod search;
+mod selection;
 mod subtree;
 mod target;
 mod vocab;
@@ -113,6 +114,9 @@ pub struct App {
     /// Visible rows derived from repos + filters + sort + collapsed.
     pub rows: Vec<Row>,
     pub selected: usize,
+    /// The chosen row and its stand-in (#276): what every rebuild puts the
+    /// selection back on.
+    pub selection: selection::SelectionState,
     /// First visible list row, remembered between frames (see `layout::scroll_top`).
     pub list_top: std::cell::Cell<usize>,
     pub state_filter: StateFilter,
@@ -263,6 +267,7 @@ impl App {
             copy_format,
             rows: Vec::new(),
             selected: 0,
+            selection: selection::SelectionState::default(),
             list_top: Default::default(),
             state_filter: StateFilter::Open,
             filters: Filters {
@@ -337,7 +342,6 @@ impl App {
 
     pub fn set_data(&mut self, repos: Vec<RepoIssues>) {
         self.data_gen += 1;
-        let prev_selected = self.selected_key();
         // Fresh data can carry comments added since the last fetch, so the
         // cached threads are no longer trustworthy — nor are the readiness
         // judgements derived from them (#160).
@@ -368,12 +372,9 @@ impl App {
             }
         }
         self.loading = false;
+        // The rebuild keeps the highlight on the chosen issue across a
+        // refresh, or on a stand-in beside it when it is gone (#276).
         self.rebuild_rows();
-        // Keep the highlight on the same issue across a refresh — new data
-        // can insert/remove rows, and the index-based selection would
-        // otherwise silently land elsewhere. A vanished issue keeps the
-        // index clamped by `rebuild_rows`.
-        self.reselect(prev_selected);
         self.apply_resume();
     }
 
@@ -436,6 +437,7 @@ impl App {
         self.clear_filters();
         self.state_filter = StateFilter::Open;
         self.selected = 0;
+        self.selection = selection::SelectionState::default();
         self.focus = Focus::List;
         self.detail.open = false;
         self.detail.comments = None;

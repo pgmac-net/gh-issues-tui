@@ -5,8 +5,17 @@ use super::subtree::{Forest, cross_repo_links, global_rank, loaded_index};
 /// rows from data + filters + sort + collapse, the selection, and the
 /// per-repo collapse state.
 impl App {
-    /// Recompute the visible rows. Keeps the selection in range.
+    /// Recompute the visible rows, and put the selection back on the chosen
+    /// row, or a stand-in while it is hidden (#276, `selection.rs`).
     pub fn rebuild_rows(&mut self) {
+        let old = self.take_selection_keys();
+        let old_at = self.selected;
+        self.build_rows();
+        self.place_selection(old, old_at);
+    }
+
+    /// Recompute the visible rows from data, filters, sort and collapse.
+    fn build_rows(&mut self) {
         for repo in &mut self.repos {
             sort_issues(&mut repo.issues, self.sort_key, self.sort_desc);
         }
@@ -56,17 +65,9 @@ impl App {
         };
         // The board view (#288): Status groups, flat, instead of repo groups.
         if self.board_active() {
-            let header = self.selected_status_header_key();
             let (rows, groups) = self.board_rows(&passing, repo_exact, &rank);
             self.rows = rows;
             self.status_groups = groups;
-            if self.selected >= self.rows.len() {
-                self.selected = self.rows.len().saturating_sub(1);
-            }
-            // A selected header keeps its place, which no issue id can do.
-            if let Some(key) = header {
-                self.select_status_header(&key);
-            }
             return;
         }
         self.status_groups.clear();
@@ -96,9 +97,6 @@ impl App {
             }
         }
         self.rows = rows;
-        if self.selected >= self.rows.len() {
-            self.selected = self.rows.len().saturating_sub(1);
-        }
     }
 
     /// What to put the selection back on after the rows are rebuilt: the
@@ -154,6 +152,7 @@ impl App {
             })
         {
             self.selected = idx;
+            self.selection.moved();
             return;
         }
         // A visible row first; failing that, the same issue as a context row
@@ -169,6 +168,7 @@ impl App {
         };
         if let Some(idx) = at(true).or_else(|| at(false)) {
             self.selected = idx;
+            self.selection.moved();
         }
     }
 
@@ -197,16 +197,6 @@ impl App {
                 let pr = self.row_pr(row)?;
                 self.repos.iter().find(|r| self.pr_in_repo(pr, &r.repo))
             }
-        }
-    }
-
-    /// The key of the Status header the selection is on, if it is on one.
-    fn selected_status_header_key(&self) -> Option<String> {
-        match self.rows.get(self.selected)? {
-            Row::StatusHeader { group } => {
-                self.status_groups.get(*group).map(|g| g.key().to_string())
-            }
-            _ => None,
         }
     }
 
@@ -269,6 +259,8 @@ impl App {
                 self.collapsed.insert(repo);
             }
             self.rebuild_rows();
+            // A collapse is a move: wherever it leaves the cursor is chosen.
+            self.selection.moved();
         }
     }
 
@@ -295,6 +287,7 @@ impl App {
                     self.selected = idx;
                 }
             }
+            self.selection.moved();
         }
     }
 
@@ -353,6 +346,7 @@ impl App {
                 .rposition(|r| matches!(r, Row::StatusHeader { .. }))
             {
                 self.selected = idx;
+                self.selection.moved();
             }
             return;
         }
@@ -365,6 +359,7 @@ impl App {
                 .rposition(|r| matches!(r, Row::RepoHeader { repo_idx: h } if *h == repo_idx))
             {
                 self.selected = idx;
+                self.selection.moved();
             }
         }
     }
@@ -376,6 +371,7 @@ impl App {
             && matches!(self.rows.get(self.selected + 1), Some(Row::Issue { .. }))
         {
             self.selected += 1;
+            self.selection.moved();
             return;
         }
         if let Some(Row::RepoHeader { repo_idx }) = self.rows.get(self.selected)
@@ -384,6 +380,7 @@ impl App {
                     if r == repo_idx)
         {
             self.selected += 1;
+            self.selection.moved();
         }
     }
 
@@ -401,6 +398,7 @@ impl App {
                 self.collapsed_statuses.clear();
             }
             self.rebuild_rows();
+            self.selection.moved();
             return;
         }
         if collapsed {
@@ -411,6 +409,7 @@ impl App {
             self.collapsed_issues.clear();
         }
         self.rebuild_rows();
+        self.selection.moved();
     }
 
     pub fn move_selection(&mut self, delta: isize) {
@@ -419,7 +418,14 @@ impl App {
         }
         let len = self.rows.len() as isize;
         let next = (self.selected as isize + delta).clamp(0, len - 1);
-        self.selected = next as usize;
+        self.select_row(next as usize);
+    }
+
+    /// Put the cursor on row `idx` (clamped) on the user's behalf: `g`/`G`
+    /// and every movement key. The row becomes the chosen row (#276).
+    pub fn select_row(&mut self, idx: usize) {
+        self.selected = idx.min(self.rows.len().saturating_sub(1));
+        self.selection.moved();
     }
 
     /// Move the selection to the loaded issue with `number`, expanding its
@@ -529,7 +535,7 @@ impl App {
             _ => false,
         });
         if let Some(idx) = target {
-            self.selected = idx;
+            self.select_row(idx);
             self.status = Some(format!("jumped to #{number}"));
             true
         } else {
@@ -580,7 +586,7 @@ impl App {
 /// when the selection was a dim row for an issue from another repo, the group
 /// it was drawn in. Without the group the id alone names the issue's home row,
 /// and a refresh or a collapse would carry the selection there (#260).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(super) struct RowKey {
     pub(super) id: String,
     pub(super) link_in: Option<String>,

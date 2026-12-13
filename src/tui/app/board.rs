@@ -58,10 +58,8 @@ impl App {
             self.status = Some("board view needs a project filter (F → project)".into());
             return;
         }
-        let key = self.selected_key();
         self.board = !self.board;
         self.rebuild_rows();
-        self.reselect(key);
         self.status = Some(
             if self.board {
                 "grouped by project status (v for repos)"
@@ -196,6 +194,7 @@ impl App {
         if collapsed {
             self.select_status_header(&key);
         }
+        self.selection.moved();
     }
 
     /// Put the selection on the header of the group keyed `key`.
@@ -205,6 +204,7 @@ impl App {
                 if self.status_groups.get(*group).is_some_and(|g| g.key() == key))
         }) {
             self.selected = idx;
+            self.selection.moved();
         }
     }
 

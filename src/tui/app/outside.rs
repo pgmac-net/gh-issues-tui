@@ -227,13 +227,11 @@ impl App {
         self.outside.entries.len() != before
     }
 
-    /// The outside store changed: rows index into it, so rebuild them, keep
-    /// the selection where it was, and let the snapshot follow.
+    /// The outside store changed: rows index into it, so rebuild them (which
+    /// keeps the selection on its row, #276) and let the snapshot follow.
     fn outside_changed(&mut self) {
-        let key = self.selected_key();
         self.data_gen += 1;
         self.rebuild_rows();
-        self.reselect(key);
     }
 
     /// Take a snapshot's outside sub-issues, drawn before the first fetch.

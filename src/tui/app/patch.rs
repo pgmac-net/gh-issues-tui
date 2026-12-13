@@ -35,7 +35,6 @@ impl App {
     /// drops out and the selection clamps to its neighbour. Callers route
     /// through `nav()` so the detail pane follows.
     pub fn patch_issue(&mut self, issue: Issue) -> bool {
-        let prev_selected = self.selected_key();
         let Some(slot) = self
             .repos
             .iter_mut()
@@ -52,7 +51,6 @@ impl App {
         self.invalidate_readiness(&id);
         self.stamp_label_ranks();
         self.rebuild_rows();
-        self.reselect(prev_selected);
         true
     }
 
@@ -77,12 +75,10 @@ impl App {
         self.pins.pin(id.clone(), now);
         self.stamp_label_ranks();
         self.rebuild_rows();
-        let follow = if prev_selected.as_ref().map(|k| k.id.as_str()) == Some(from_id) {
-            Some(RowKey::from(id.clone()))
-        } else {
-            prev_selected
-        };
-        self.reselect(follow);
+        // The moved issue has a new id: follow it when it was selected.
+        if prev_selected.as_ref().map(|k| k.id.as_str()) == Some(from_id) {
+            self.reselect(Some(RowKey::from(id.clone())));
+        }
         self.rows
             .iter()
             .any(|row| self.row_issue_id(row) == Some(id.as_str()))
@@ -94,7 +90,6 @@ impl App {
     /// whether it is shown — the filters may hide it.
     pub fn insert_created(&mut self, repo: &str, issue: Issue, now: Instant) -> bool {
         self.data_gen += 1;
-        let prev_selected = self.selected_key();
         let id = issue.id.clone();
         self.vocab.absorb_issue(&issue);
         let slot = self.place_issue(repo, issue);
@@ -110,11 +105,9 @@ impl App {
             .rows
             .iter()
             .any(|row| self.row_issue_id(row) == Some(id.as_str()));
-        self.reselect(if shown {
-            Some(RowKey::from(id))
-        } else {
-            prev_selected
-        });
+        if shown {
+            self.reselect(Some(RowKey::from(id)));
+        }
         shown
     }
 

@@ -84,6 +84,12 @@ Terms used across this repo's code and docs.
 
 **Stub**: a context row whose issue is not loaded, known only from a descendant's ancestry. Read-only; `o` opens it.
 
+## Selection (#276)
+
+**Chosen row**: the row the user last moved the cursor to on purpose (a movement key, `#`, `Enter` on a link). A filter change, sort, refetch or search answer never changes it; while it is hidden the cursor sits on a stand-in, and it returns when the chosen row is visible again. *Avoid*: "anchor", which is a cross-repo descendant's visible parent (#260); "selected issue", which is whatever row the cursor is on.
+
+**Stand-in**: the row the cursor sits on while the chosen row is hidden: the nearest surviving row below it in its group, else above, else the group's header, else the nearest group. Moving off it makes the new row the chosen row.
+
 ## Refresh indicator (#250)
 
 **Refresh indicator**: the one-column spinner at the left of the info bar while `App.loading` is true. Glyph steps every 100 ms; colour is a rainbow hue of the time since loading began. *Avoid*: "loading spinner" or "progress bar" (it shows that data is loading, not how far along it is), and "refresh" for the runs-tab poll, which does not light it.
