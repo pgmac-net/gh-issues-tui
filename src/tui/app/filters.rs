@@ -106,12 +106,12 @@ pub struct Filters {
     pub repo: String,
     pub assignee: String,
     pub author: String,
-    /// Matches any of these `priority:<value>` labels (bare values or full
-    /// label names); empty means no filter.
-    pub priority: Vec<String>,
-    /// Matches any of these `status:<value>` labels (bare values or full
-    /// label names); empty means no filter.
-    pub status: Vec<String>,
+    /// Labels by their whole name (#285).
+    pub label: Picks,
+    /// `priority:<value>` labels (bare values or full label names).
+    pub priority: Picks,
+    /// `status:<value>` labels (bare values or full label names).
+    pub status: Picks,
     pub created_after: Option<NaiveDate>,
     pub created_before: Option<NaiveDate>,
     pub updated_after: Option<NaiveDate>,
@@ -139,8 +139,9 @@ impl Default for Filters {
             repo: String::new(),
             assignee: String::new(),
             author: String::new(),
-            priority: Vec::new(),
-            status: Vec::new(),
+            label: Picks::default(),
+            priority: Picks::default(),
+            status: Picks::default(),
             created_after: None,
             created_before: None,
             updated_after: None,
@@ -168,11 +169,14 @@ impl Filters {
 
     /// Whether a filter only an issue can answer is on (#289): one a
     /// project's pull requests carry nothing to check against, so they hide.
+    /// Label excludes don't count (#285): a PR's labels are unknown, and
+    /// leaving `-security` on must not empty a project of its PRs.
     pub fn issue_only_active(&self) -> bool {
         !self.assignee.is_empty()
             || !self.author.is_empty()
-            || !self.priority.is_empty()
-            || !self.status.is_empty()
+            || !self.label.include.is_empty()
+            || !self.priority.include.is_empty()
+            || !self.status.include.is_empty()
             || self.created_after.is_some()
             || self.created_before.is_some()
             || self.updated_after.is_some()
@@ -206,10 +210,10 @@ impl Filters {
         if !self.author.is_empty() && !issue.author.eq_ignore_ascii_case(&self.author) {
             return false;
         }
-        if !label_filter_matches(issue, "priority", &self.priority) {
-            return false;
-        }
-        if !label_filter_matches(issue, "status", &self.status) {
+        if !label_filter_matches(issue, None, &self.label)
+            || !label_filter_matches(issue, Some("priority"), &self.priority)
+            || !label_filter_matches(issue, Some("status"), &self.status)
+        {
             return false;
         }
         if self.project.as_ref().is_some_and(|p| !p.admits(&issue.id)) {
@@ -242,6 +246,7 @@ impl Filters {
             || !self.repo.is_empty()
             || !self.assignee.is_empty()
             || !self.author.is_empty()
+            || !self.label.is_empty()
             || !self.priority.is_empty()
             || !self.status.is_empty()
             || self.created_after.is_some()
@@ -377,7 +382,7 @@ pub fn ranked_label_set(issue: &Issue, pick: Option<&str>) -> (Vec<String>, Vec<
 }
 
 /// Comma-separated text → filter values (trimmed, empties dropped). The
-/// free-text path into the priority/status filters.
+/// free-text path into the multi-select filters, as includes.
 pub(super) fn parse_filter_list(input: &str) -> Vec<String> {
     input
         .split(',')
@@ -387,16 +392,17 @@ pub(super) fn parse_filter_list(input: &str) -> Vec<String> {
         .collect()
 }
 
-pub(super) fn label_filter_matches(issue: &Issue, prefix: &str, filters: &[String]) -> bool {
-    if filters.is_empty() {
-        return true;
-    }
-    filters.iter().any(|filter| {
-        let expected = format!("{prefix}:{filter}");
-        issue
-            .labels
-            .iter()
-            .any(|l| l.name.eq_ignore_ascii_case(filter) || l.name.eq_ignore_ascii_case(&expected))
+/// Whether the issue's labels pass `picks`. A value names a whole label; with
+/// a `prefix` it may also be the bare value of a `<prefix>:<value>` one.
+pub(super) fn label_filter_matches(issue: &Issue, prefix: Option<&str>, picks: &Picks) -> bool {
+    picks.passes(|value| {
+        let prefixed = prefix.map(|p| format!("{p}:{value}"));
+        issue.labels.iter().any(|l| {
+            l.name.eq_ignore_ascii_case(value)
+                || prefixed
+                    .as_ref()
+                    .is_some_and(|p| l.name.eq_ignore_ascii_case(p))
+        })
     })
 }
 

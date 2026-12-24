@@ -12,7 +12,7 @@ Part 2 of #227. GitHub fetches now carry the filters they can, so a fetch brings
 | assignee | `assignee` | a login that does not exist fails the whole query (`UNPROCESSABLE`), so the client retries once without it |
 | author | `createdBy` | an unknown login just matches nothing |
 | updated after | `since` | local midnight of the day, matching the client's local-day comparison |
-| priority **or** status | `labels` | any-of; each value sent as `v` and `priority:v` (or `status:v`), since the client accepts both. Both groups set → neither is sent |
+| label, priority **or** status: included values | `labels` | any-of; a label goes by its whole name, a priority or status as `v` and `priority:v` (or `status:v`), since the client accepts both. More than one group set → none is sent. Excluded values are never sent (#285): GitHub has no way to exclude a label |
 
 Checked live against pgmac-net:
 - all of these match case-insensitively, as the client filter does

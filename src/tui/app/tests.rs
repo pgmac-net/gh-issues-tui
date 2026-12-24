@@ -842,7 +842,7 @@ fn filter_input_priority_parses_comma_list() {
         InputKind::FilterField(FilterField::Priority),
         "high, urgent, ,",
     );
-    assert_eq!(app.filters.priority, vec!["high", "urgent"]);
+    assert_eq!(app.filters.priority.include, vec!["high", "urgent"]);
     assert_eq!(
         app.current_filter_value(FilterField::Priority),
         "high, urgent"
@@ -856,7 +856,7 @@ fn apply_multi_filter_sets_and_clears() {
         FilterField::Status,
         vec!["blocked".into(), "in-progress".into()],
     );
-    assert_eq!(app.filters.status, vec!["blocked", "in-progress"]);
+    assert_eq!(app.filters.status.include, vec!["blocked", "in-progress"]);
     assert!(app.filters.is_active());
     app.apply_multi_filter(FilterField::Status, Vec::new());
     assert!(app.filters.status.is_empty());
@@ -1158,8 +1158,11 @@ fn priority_label_set_adds_when_none_present() {
 }
 
 /// Filter values for `label_filter_matches` tests.
-fn fv(vals: &[&str]) -> Vec<String> {
-    vals.iter().map(|s| s.to_string()).collect()
+fn fv(vals: &[&str]) -> super::Picks {
+    vals.iter()
+        .map(|s| s.to_string())
+        .collect::<Vec<_>>()
+        .into()
 }
 
 #[test]
@@ -1172,20 +1175,24 @@ fn label_filter_matches_bare_value() {
     }];
     assert!(super::label_filter_matches(
         &issue,
-        "priority",
+        Some("priority"),
         &fv(&["high"])
     ));
     assert!(super::label_filter_matches(
         &issue,
-        "priority",
+        Some("priority"),
         &fv(&["priority:high"])
     ));
     assert!(!super::label_filter_matches(
         &issue,
-        "priority",
+        Some("priority"),
         &fv(&["low"])
     ));
-    assert!(super::label_filter_matches(&issue, "priority", &[]));
+    assert!(super::label_filter_matches(
+        &issue,
+        Some("priority"),
+        &fv(&[])
+    ));
 }
 
 #[test]
@@ -1198,12 +1205,12 @@ fn label_filter_matches_any_of_several_values() {
     }];
     assert!(super::label_filter_matches(
         &issue,
-        "priority",
+        Some("priority"),
         &fv(&["high", "urgent"])
     ));
     assert!(!super::label_filter_matches(
         &issue,
-        "priority",
+        Some("priority"),
         &fv(&["high", "medium"])
     ));
 }
@@ -1218,17 +1225,17 @@ fn label_filter_matches_status() {
     }];
     assert!(super::label_filter_matches(
         &issue,
-        "status",
+        Some("status"),
         &fv(&["needs-review"])
     ));
     assert!(super::label_filter_matches(
         &issue,
-        "status",
+        Some("status"),
         &fv(&["status:needs-review"])
     ));
     assert!(!super::label_filter_matches(
         &issue,
-        "status",
+        Some("status"),
         &fv(&["blocked"])
     ));
 }
@@ -1243,14 +1250,70 @@ fn label_filter_matches_is_case_insensitive() {
     }];
     assert!(super::label_filter_matches(
         &issue,
-        "priority",
+        Some("priority"),
         &fv(&["high"])
     ));
     assert!(super::label_filter_matches(
         &issue,
-        "priority",
+        Some("priority"),
         &fv(&["HIGH"])
     ));
+}
+
+/// The ticket's case (#285): hide `security`, keep the rest, and still be
+/// able to ask for it.
+#[test]
+fn the_label_filter_includes_and_excludes_by_whole_name() {
+    let labelled = |n, labels: &[&str]| Issue {
+        labels: labels
+            .iter()
+            .map(|l| crate::provider::types::Label {
+                name: l.to_string(),
+                ..Default::default()
+            })
+            .collect(),
+        ..issue(n, "a", IssueState::Open)
+    };
+    let mut app = App::new("org".into(), None, false, false, String::new());
+    app.set_data(vec![RepoIssues {
+        repo: "api".into(),
+        repo_url: String::new(),
+        issues: vec![
+            labelled(1, &["Security", "bug"]),
+            labelled(2, &["bug"]),
+            labelled(3, &["area:security"]),
+            labelled(4, &[]),
+        ],
+    }]);
+    let shown = |app: &App| {
+        let mut n: Vec<u64> = app
+            .rows
+            .iter()
+            .filter_map(|r| app.row_issue(r).map(|i| i.number))
+            .collect();
+        n.sort_unstable();
+        n
+    };
+    let picks = |include: &[&str], exclude: &[&str]| super::Picks {
+        include: include.iter().map(|s| s.to_string()).collect(),
+        exclude: exclude.iter().map(|s| s.to_string()).collect(),
+    };
+    app.apply_multi_filter(FilterField::Label, picks(&[], &["security"]));
+    assert_eq!(shown(&app), [2, 3, 4], "whole names only, any case");
+    assert!(app.filters_active());
+    assert_eq!(app.current_filter_value(FilterField::Label), "-security");
+
+    app.apply_multi_filter(FilterField::Label, picks(&["bug"], &["security"]));
+    assert_eq!(shown(&app), [2]);
+    app.apply_multi_filter(FilterField::Label, picks(&["security"], &[]));
+    assert_eq!(shown(&app), [1]);
+    app.clear_filters();
+    app.rebuild_rows();
+    assert_eq!(shown(&app), [1, 2, 3, 4]);
+    assert_eq!(
+        app.compute_multi_options(FilterField::Label),
+        ["area:security", "bug", "Security"]
+    );
 }
 
 #[test]
@@ -1414,8 +1477,8 @@ fn every_filter_field_has_its_kind() {
     assert_eq!(
         kinds,
         [
-            Text, Select, Select, Select, Multi, Multi, Calendar, Calendar, Calendar, Calendar,
-            Calendar, Calendar, Select, Multi, Toggle
+            Text, Select, Select, Select, Multi, Multi, Multi, Calendar, Calendar, Calendar,
+            Calendar, Calendar, Calendar, Select, Multi, Toggle
         ]
     );
 }
@@ -3903,7 +3966,7 @@ fn f1_context_picks_the_page_for_where_you_are() {
 #[test]
 fn the_context_table_still_points_at_the_right_filter_rows() {
     assert_eq!(FilterField::ALL[0].label(), "text");
-    assert_eq!(FilterField::ALL[4].label(), "priority");
+    assert_eq!(FilterField::ALL[5].label(), "priority");
 }
 
 /// Closing returns to the exact mode help was opened from, so `F1` in the
@@ -4192,7 +4255,7 @@ fn patch_removing_a_filtered_label_drops_the_row() {
         labelled(1, &["status:blocked"]),
         labelled(2, &["status:blocked"]),
     ]));
-    app.filters.status = vec!["blocked".into()];
+    app.filters.status = vec!["blocked".into()].into();
     app.rebuild_rows();
     select_issue(&mut app, "I_1");
 

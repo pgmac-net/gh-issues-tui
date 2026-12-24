@@ -266,6 +266,8 @@ pub(super) fn picker_items(
         let text = if multi {
             let mark = if app.picker.multi_selected.contains(&orig) {
                 "[x]"
+            } else if app.picker.excluded.contains(&orig) {
+                "[-]"
             } else {
                 "[ ]"
             };
@@ -307,6 +309,8 @@ pub(super) struct PickerSpec {
     /// Full border title, including its surrounding spaces. Longer than the
     /// popup is wide in most cases; the border clips it.
     title: String,
+    /// Explains the marks, on the bottom border.
+    footer: Option<&'static str>,
     width: u16,
     /// Space toggles and items carry `[ ]`/`[x]` marks.
     multi: bool,
@@ -323,6 +327,7 @@ impl PickerSpec {
     pub(super) fn new(title: impl Into<String>, multi: bool) -> Self {
         Self {
             title: title.into(),
+            footer: None,
             width: PICKER_WIDTH,
             multi,
             clear_label: "clear",
@@ -334,11 +339,14 @@ impl PickerSpec {
     pub(super) fn filter_field(field: FilterField, multi: bool) -> Self {
         let field_name = field.label();
         let hint = if multi {
-            "type filters · Space toggles · Enter accepts"
+            "type filters · Space cycles · Enter accepts"
         } else {
             "type to filter · Enter picks · Esc cancels"
         };
-        Self::new(format!(" select {field_name} ({hint}) "), multi)
+        Self {
+            footer: multi.then_some(" [x] has any of these · [-] has none of these "),
+            ..Self::new(format!(" select {field_name} ({hint}) "), multi)
+        }
     }
 
     /// Picker for a new-issue form field (`Mode::IssueFormSelect` /
@@ -439,8 +447,16 @@ pub(super) fn draw_picker(f: &mut Frame, app: &App, t: &Theme, spec: PickerSpec)
     let items = picker_items(app, t, spec.multi, spec.clear_label, spec.annotate_ranks);
     let area = centered(f.area(), spec.width, picker_height(f, items.len()));
     f.render_widget(Clear, area);
-    let list = List::new(items).block(Block::default().borders(Borders::ALL).title(spec.title));
-    f.render_widget(list, area);
+    let mut block = Block::default().borders(Borders::ALL).title(spec.title);
+    if let Some(footer) = spec.footer {
+        block = block.title_bottom(footer);
+    }
+    // Follows the highlight, so a list taller than the frame scrolls (#285).
+    // The type-ahead row, when shown, comes before the options.
+    let typed = usize::from(!app.picker.filter.is_empty());
+    let mut state =
+        ratatui::widgets::ListState::default().with_selected(Some(app.picker.idx + typed));
+    f.render_stateful_widget(List::new(items).block(block), area, &mut state);
 }
 
 /// Single-line input popup used for search/filters/assignees/labels/title/
@@ -998,11 +1014,42 @@ mod tests {
         assert_eq!(popup.width, 50, "filter multi popup width");
         let text = popup.text();
         assert!(
-            text.contains("select priority (type filters · Space toggles"),
+            text.contains("select priority (type filters · Space cycles"),
             "title missing: {text}"
         );
         assert!(text.contains("[x] beta"), "checked mark missing: {text}");
         assert!(text.contains("[ ] alpha"), "unchecked mark missing: {text}");
+    }
+
+    #[test]
+    fn the_filter_picker_marks_excludes_and_explains_the_marks() {
+        let mut app = picker_app(Mode::SelectFieldMulti(FilterField::Label));
+        app.picker.multi_selected.insert(1); // "alpha"
+        app.picker.excluded.insert(2); // "beta"
+        let text = popup_box(&render_app(&app, 100, 30)).text();
+        assert!(text.contains("[x] alpha"), "include missing: {text}");
+        assert!(text.contains("[-] beta"), "exclude missing: {text}");
+        assert!(
+            text.contains("[x] has any of these · [-] has none of these"),
+            "legend missing: {text}"
+        );
+    }
+
+    /// A list taller than the frame keeps the highlighted row on screen, with
+    /// and without the type-ahead row above the options (#285).
+    #[test]
+    fn a_long_picker_scrolls_to_the_highlight() {
+        let mut app = picker_app(Mode::SelectFieldMulti(FilterField::Label));
+        app.picker
+            .start((0..60).map(|i| format!("label-{i:02}")).collect(), 59);
+        let text = popup_box(&render_app(&app, 100, 30)).text();
+        assert!(text.contains("label-59"), "end not visible: {text}");
+        assert!(!text.contains("label-00"), "did not scroll: {text}");
+
+        app.picker.filter_push('l');
+        app.picker.idx = 59;
+        let text = popup_box(&render_app(&app, 100, 30)).text();
+        assert!(text.contains("label-59"), "end not visible: {text}");
     }
 
     #[test]

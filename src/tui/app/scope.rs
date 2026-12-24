@@ -37,17 +37,21 @@ impl App {
     /// The part of the current filters a fetch can push down.
     ///
     /// Labels push down for one filter group only: GitHub ORs every label it
-    /// is given, and priority AND status must both match. Each value goes in
+    /// is given, and two groups must both match. A priority or status goes in
     /// both spellings, `high` and `priority:high`, because the client filter
-    /// accepts either.
+    /// accepts either. Excludes never push down (#285): GitHub cannot exclude
+    /// a label, so the client drops those issues.
     pub fn wanted_scope(&self) -> FetchScope {
         let login = |s: &str| (!s.trim().is_empty()).then(|| s.trim().to_string());
-        let labels = match (
-            self.filters.priority.is_empty(),
-            self.filters.status.is_empty(),
-        ) {
-            (false, true) => label_spellings("priority", &self.filters.priority),
-            (true, false) => label_spellings("status", &self.filters.status),
+        let mut including = [
+            (None, &self.filters.label.include),
+            (Some("priority"), &self.filters.priority.include),
+            (Some("status"), &self.filters.status.include),
+        ]
+        .into_iter()
+        .filter(|(_, values)| !values.is_empty());
+        let labels = match (including.next(), including.next()) {
+            (Some((prefix, values)), None) => label_spellings(prefix, values),
             _ => Vec::new(),
         };
         FetchScope {
@@ -129,11 +133,15 @@ impl App {
     }
 }
 
-/// `value` and `<prefix>:value` for each filter value, as GitHub label names.
-fn label_spellings(prefix: &str, values: &[String]) -> Vec<String> {
+/// `value`, and `<prefix>:value` when there is a prefix, for each filter
+/// value, as GitHub label names.
+fn label_spellings(prefix: Option<&str>, values: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for v in values {
-        for name in [v.clone(), format!("{prefix}:{v}")] {
+        for name in [Some(v.clone()), prefix.map(|p| format!("{p}:{v}"))]
+            .into_iter()
+            .flatten()
+        {
             if !out.iter().any(|o| o.eq_ignore_ascii_case(&name)) {
                 out.push(name);
             }
@@ -186,16 +194,44 @@ mod tests {
     #[test]
     fn one_label_group_pushes_down_in_both_spellings() {
         let mut a = app();
-        a.filters.priority = vec!["high".into()];
+        a.filters.priority = vec!["high".into()].into();
         assert_eq!(a.wanted_scope().labels, vec!["high", "priority:high"]);
     }
 
     #[test]
     fn two_label_groups_push_neither() {
         let mut a = app();
-        a.filters.priority = vec!["high".into()];
-        a.filters.status = vec!["blocked".into()];
+        a.filters.priority = vec!["high".into()].into();
+        a.filters.status = vec!["blocked".into()].into();
         assert!(a.wanted_scope().labels.is_empty());
+    }
+
+    #[test]
+    fn a_label_include_pushes_down_by_its_whole_name() {
+        let mut a = app();
+        a.filters.label = vec!["bug".into(), "rust".into()].into();
+        assert_eq!(a.wanted_scope().labels, vec!["bug", "rust"]);
+        a.filters.status = vec!["blocked".into()].into();
+        assert!(
+            a.wanted_scope().labels.is_empty(),
+            "two groups push neither"
+        );
+    }
+
+    /// GitHub cannot exclude a label (#285): sent as a label it would fetch
+    /// only what is to be hidden.
+    #[test]
+    fn excludes_never_push_down_or_widen() {
+        let mut a = app();
+        a.loaded = Some(a.wanted());
+        a.filters.label.exclude = vec!["security".into()];
+        a.filters.priority.exclude = vec!["low".into()];
+        assert_eq!(a.wanted_scope(), FetchScope::default());
+        assert!(!a.widened());
+
+        // Nor do they stop the one including group from pushing down.
+        a.filters.status = vec!["blocked".into()].into();
+        assert_eq!(a.wanted_scope().labels, vec!["blocked", "status:blocked"]);
     }
 
     #[test]

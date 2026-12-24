@@ -19,6 +19,7 @@ mod mode;
 pub mod outside;
 mod patch;
 mod picker;
+mod picks;
 mod pins;
 mod pr;
 mod project_prs;
@@ -56,6 +57,8 @@ pub use harness::{HarnessState, LaunchAction, SessionId, SessionMeta, SessionSta
 pub use help::{HelpState, HelpTopic, StatusLine, Tone};
 pub use mode::*;
 pub use picker::PickerState;
+#[cfg(test)]
+pub use picks::Picks;
 pub use pr::PrState;
 #[cfg(test)]
 pub(crate) use project_prs::tests::app as project_prs_test_app;
@@ -484,6 +487,7 @@ pub(crate) mod prelude {
     pub use super::filters::*;
     pub use super::form::*;
     pub use super::mode::*;
+    pub use super::picks::Picks;
     pub use super::target::MutationTarget;
 
     pub use super::App;

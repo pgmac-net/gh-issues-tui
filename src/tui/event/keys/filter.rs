@@ -26,7 +26,7 @@ pub(crate) fn handle_filter_menu_key(app: &mut App, key: KeyEvent) {
             }
             match field.kind() {
                 FieldKind::Toggle => app.toggle_hide_empty(),
-                FieldKind::Multi => open_multi(app, field),
+                FieldKind::Multi => app.open_multi_filter(field),
                 FieldKind::Select => {
                     let options = app.compute_select_options(field);
                     let current = app.current_filter_value(field);
@@ -46,24 +46,6 @@ pub(crate) fn handle_filter_menu_key(app: &mut App, key: KeyEvent) {
             }
         }
         _ => {}
-    }
-}
-
-/// Open a multi-select filter field's picker with its current values ticked.
-fn open_multi(app: &mut App, field: FilterField) {
-    let options = app.compute_multi_options(field);
-    let current = app.multi_filter_values(field);
-    {
-        {
-            app.picker.multi_selected = options
-                .iter()
-                .enumerate()
-                .filter(|(_, o)| current.iter().any(|c| c.eq_ignore_ascii_case(o)))
-                .map(|(i, _)| i)
-                .collect();
-            app.picker.start(options, 0);
-            app.mode = Mode::SelectFieldMulti(field);
-        }
     }
 }
 
@@ -101,17 +83,12 @@ pub(crate) fn handle_select_field_multi_key(app: &mut App, key: KeyEvent, field:
         KeyCode::Esc => app.mode = Mode::FilterMenu, // discard toggles
         KeyCode::Char(' ') => {
             if let Some(orig) = app.picker.selected_original() {
-                app.picker.toggle_multi(orig);
+                app.picker.cycle_multi(orig);
             }
         }
         KeyCode::Enter => {
-            let mut picked: Vec<usize> = app.picker.multi_selected.iter().copied().collect();
-            picked.sort();
-            let values: Vec<String> = picked
-                .into_iter()
-                .filter_map(|i| app.picker.options.get(i).cloned())
-                .collect();
-            app.apply_multi_filter(field, values);
+            let picks = app.picker.picks();
+            app.apply_multi_filter(field, picks);
             app.mode = Mode::FilterMenu;
         }
         _ => {}
@@ -271,8 +248,48 @@ mod tests {
         handle_select_field_multi_key(&mut app, key(KeyCode::Char(' ')), FilterField::Priority); // urgent
         handle_select_field_multi_key(&mut app, key(KeyCode::Enter), FilterField::Priority);
 
-        assert_eq!(app.filters.priority, vec!["low", "urgent"]);
+        assert_eq!(app.filters.priority.include, vec!["low", "urgent"]);
         assert_eq!(app.mode, Mode::FilterMenu);
+    }
+
+    /// `Space` steps off, include, exclude, off (#285), and Enter commits both.
+    #[test]
+    fn space_cycles_a_filter_value_through_exclude() {
+        let field = FilterField::Label;
+        let mut app = picker_test_app(); // alpha, beta, gamma
+        app.mode = Mode::SelectFieldMulti(field);
+        let space =
+            |app: &mut App| handle_select_field_multi_key(app, key(KeyCode::Char(' ')), field);
+        space(&mut app); // alpha: include
+        handle_select_field_multi_key(&mut app, key(KeyCode::Down), field);
+        space(&mut app);
+        space(&mut app); // beta: exclude
+        handle_select_field_multi_key(&mut app, key(KeyCode::Down), field);
+        space(&mut app);
+        space(&mut app);
+        space(&mut app); // gamma: back to off
+        handle_select_field_multi_key(&mut app, key(KeyCode::Enter), field);
+        assert_eq!(app.filters.label.include, vec!["alpha"]);
+        assert_eq!(app.filters.label.exclude, vec!["beta"]);
+    }
+
+    /// A resumed `-security` whose label no loaded issue carries must survive
+    /// opening and accepting the picker (#285).
+    #[test]
+    fn a_pick_missing_from_the_options_is_listed_and_kept() {
+        let mut app = App::new("org".into(), None, false, false, String::new());
+        app.filters.label.exclude = vec!["security".into()];
+        app.filter_menu_field = FilterField::Label;
+        app.mode = Mode::FilterMenu;
+        handle_filter_menu_key(&mut app, key(KeyCode::Enter));
+        assert_eq!(app.picker.options, vec!["security"]);
+        assert!(app.picker.excluded.contains(&0));
+        handle_select_field_multi_key(&mut app, key(KeyCode::Enter), FilterField::Label);
+        assert_eq!(app.filters.label.exclude, vec!["security"]);
+
+        // The next picker, a label editor say, starts with no excludes.
+        app.picker.start(vec!["security".into()], 0);
+        assert!(app.picker.excluded.is_empty());
     }
 
     #[test]
@@ -284,13 +301,14 @@ mod tests {
             false,
             "{owner}/{repo}#{number}".into(),
         );
-        app.filters.status = vec!["blocked".into()];
+        app.filters.status = vec!["blocked".into()].into();
         app.picker
             .start(vec!["blocked".into(), "in-progress".into()], 0);
         app.picker.multi_selected = [0].into_iter().collect();
         app.mode = Mode::SelectFieldMulti(FilterField::Status);
 
-        handle_select_field_multi_key(&mut app, key(KeyCode::Char(' ')), FilterField::Status); // untoggle blocked
+        handle_select_field_multi_key(&mut app, key(KeyCode::Char(' ')), FilterField::Status); // exclude blocked
+        handle_select_field_multi_key(&mut app, key(KeyCode::Char(' ')), FilterField::Status); // and off
         handle_select_field_multi_key(&mut app, key(KeyCode::Enter), FilterField::Status);
 
         assert!(app.filters.status.is_empty());
@@ -313,7 +331,7 @@ mod tests {
         assert_eq!(app.picker.options, vec!["P0".to_string()]);
         handle_select_field_multi_key(&mut app, key(KeyCode::Char(' ')), FilterField::Priority);
         handle_select_field_multi_key(&mut app, key(KeyCode::Enter), FilterField::Priority);
-        assert_eq!(app.filters.priority, vec!["P0"]);
+        assert_eq!(app.filters.priority.include, vec!["P0"]);
 
         // Reopen: the current filter is pre-checked.
         app.filter_menu_field = FilterField::Priority;
@@ -334,7 +352,7 @@ mod tests {
             false,
             "{owner}/{repo}#{number}".into(),
         );
-        app.filters.priority = vec!["high".into()];
+        app.filters.priority = vec!["high".into()].into();
         app.picker.start(vec!["low".into(), "high".into()], 0);
         app.picker.multi_selected = [1].into_iter().collect();
         app.mode = Mode::SelectFieldMulti(FilterField::Priority);
@@ -342,7 +360,7 @@ mod tests {
         handle_select_field_multi_key(&mut app, key(KeyCode::Char(' ')), FilterField::Priority); // toggle low on
         handle_select_field_multi_key(&mut app, key(KeyCode::Esc), FilterField::Priority);
 
-        assert_eq!(app.filters.priority, vec!["high"]);
+        assert_eq!(app.filters.priority.include, vec!["high"]);
         assert_eq!(app.mode, Mode::FilterMenu);
     }
 

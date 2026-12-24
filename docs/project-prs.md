@@ -7,7 +7,7 @@ With a project filter on, the list shows the pull requests the project holds nex
 | Question | Decision |
 |---|---|
 | Where do PRs go | Mixed into the groups: after a repo group's issues in the repo view, in their Status group on the board. |
-| Issue-only filters | Hide every PR while one is on (assignee, author, priority, status labels, dates). Text, state and repo apply. |
+| Issue-only filters | Hide every PR while one is on (assignee, author, included labels, priorities or statuses, dates). Label excludes keep PRs, whose labels are not fetched (#285). Text, state and repo apply. |
 | Detail pane | A header (title, reference, state, project status, URL) and the PR's runs below. |
 | Counts | Apart from issues: `api (3 · 2 PRs)`, and the info bar `project: SRE Harness · 19 of 19 issues · 44 PRs`. |
 | Repo view vs board | The board shows every PR. The repo view shows PRs in loaded repos and counts the rest as `(N elsewhere)`. |

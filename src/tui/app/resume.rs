@@ -34,6 +34,11 @@ impl App {
     /// compare equal and a change is a real one.
     pub fn layout(&self, provider: &str) -> Layout {
         let f = &self.filters;
+        let statuses = f
+            .project
+            .as_ref()
+            .map(|p| p.statuses.sorted())
+            .unwrap_or_default();
         let (selected, list_top, detail_open, detail_focused, runs_tab) = match &self.resume {
             // Data has not landed yet: report what is waiting to be applied.
             Some(r) => (
@@ -59,8 +64,12 @@ impl App {
                 repo: f.repo.clone(),
                 assignee: f.assignee.clone(),
                 author: f.author.clone(),
-                priority: f.priority.clone(),
-                status: f.status.clone(),
+                label: f.label.include.clone(),
+                label_not: f.label.exclude.clone(),
+                priority: f.priority.include.clone(),
+                priority_not: f.priority.exclude.clone(),
+                status: f.status.include.clone(),
+                status_not: f.status.exclude.clone(),
                 created_after: f.created_after,
                 created_before: f.created_before,
                 updated_after: f.updated_after,
@@ -69,15 +78,8 @@ impl App {
                 closed_before: f.closed_before,
                 hide_empty: f.hide_empty,
                 project: f.project.as_ref().map(|p| p.project.clone()),
-                project_statuses: f
-                    .project
-                    .as_ref()
-                    .map(|p| {
-                        let mut v = p.statuses.clone();
-                        v.sort();
-                        v
-                    })
-                    .unwrap_or_default(),
+                project_statuses: statuses.include,
+                project_statuses_not: statuses.exclude,
             },
             state_filter: self.state_filter.label().to_string(),
             sort_key: self.sort_key.label().to_string(),
@@ -126,8 +128,13 @@ impl App {
         }
         f.assignee = s.assignee.clone();
         f.author = s.author.clone();
-        f.priority = s.priority.clone();
-        f.status = s.status.clone();
+        let picks = |include: &[String], exclude: &[String]| Picks {
+            include: include.to_vec(),
+            exclude: exclude.to_vec(),
+        };
+        f.label = picks(&s.label, &s.label_not);
+        f.priority = picks(&s.priority, &s.priority_not);
+        f.status = picks(&s.status, &s.status_not);
         f.created_after = s.created_after;
         f.created_before = s.created_before;
         f.updated_after = s.updated_after;
@@ -142,7 +149,7 @@ impl App {
             .clone()
             .filter(|_| self.projects.supported)
             .map(|p| super::projects::ProjectFilter {
-                statuses: s.project_statuses.clone(),
+                statuses: picks(&s.project_statuses, &s.project_statuses_not),
                 ..super::projects::ProjectFilter::new(p)
             });
         self.state_filter = StateFilter::from_label(&l.state_filter).unwrap_or(StateFilter::Open);
@@ -271,7 +278,12 @@ mod tests {
         a.set_data(data());
         a.filters.text = "t".into();
         a.filters.assignee = "pgmac".into();
-        a.filters.priority = vec!["high".into()];
+        a.filters.priority = vec!["high".into()].into();
+        a.filters.label = Picks {
+            include: vec!["bug".into()],
+            exclude: vec!["security".into()],
+        };
+        a.filters.status.exclude = vec!["blocked".into()];
         a.filters.updated_after = NaiveDate::from_ymd_opt(2026, 10, 1);
         a.filters.hide_empty = false;
         a.state_filter = StateFilter::All;
@@ -301,6 +313,19 @@ mod tests {
         assert_eq!(b.state_filter, StateFilter::All);
         assert_eq!(b.sort_key, SortKey::Priority);
         assert!(b.collapsed.contains("docs") && b.collapsed_issues.contains("I_1"));
+    }
+
+    /// A layout written before excludes existed (#285) still loads, its
+    /// values as includes.
+    #[test]
+    fn a_layout_without_excludes_still_applies() {
+        let mut json = serde_json::to_value(moved().layout("github")).unwrap();
+        let filters = json["filters"].as_object_mut().unwrap();
+        filters.retain(|k, _| k != "label" && !k.ends_with("_not"));
+        let mut b = app();
+        b.apply_layout(&serde_json::from_value(json).unwrap(), false);
+        assert_eq!(b.filters.priority, vec!["high".to_string()].into());
+        assert!(b.filters.label.is_empty() && b.filters.status.is_empty());
     }
 
     #[test]

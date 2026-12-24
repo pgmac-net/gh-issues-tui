@@ -22,13 +22,14 @@ With a project filter on, the filter editor's `project status` row narrows the l
 - **The selection** is `ProjectFilter.statuses` (`app/projects.rs`), with `NO_STATUS` (`"No status"`) standing for items with none.
   - It lives inside the project filter, so `set_project_filter` choosing another project drops it by construction.
   - `apply_project_items` only replaces the items, so a refresh keeps it. A value that has gone matches nothing.
+- **Excludes** (#285): the value is a `Picks`, so a Status can be excluded as well as included. See [label-filters.md](label-filters.md).
 - **Matching** goes through `ProjectFilter::status_ok`, which three places use:
   - `admits`, for issues;
   - `pr_passes`, for project PRs;
   - `board_rows`, which skips a group whose Status fails it, whatever hide-empty says.
 - **Options** are `App::project_status_options`. Their order comes from `status_order`, the helper `board_rows` uses, so the picker and the board cannot disagree.
 - **Without a project**, or before its items land, `project_status_ready` refuses with a status line.
-- **Layout**: `SavedFilters.project_statuses` (`serde(default)`), restored into the `ProjectFilter` built from the saved project.
+- **Layout**: `SavedFilters.project_statuses` and `project_statuses_not` (`serde(default)`), restored into the `ProjectFilter` built from the saved project.
 - **No fetch**: it only narrows loaded items (ADR 0008).
 
 ## Verified live
