@@ -23,7 +23,7 @@ fn pick(a: &mut App, values: &[&str]) {
     a.state_filter = StateFilter::All;
     a.apply_multi_filter(
         FilterField::ProjectStatus,
-        values.iter().map(|s| s.to_string()).collect(),
+        values.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
     );
 }
 
@@ -47,7 +47,7 @@ fn it_narrows_issues_and_project_prs_alike() {
     got.sort();
     assert_eq!(got, ["A2", "P1", "W1"]);
     assert_eq!(
-        a.multi_filter_values(FilterField::ProjectStatus),
+        a.multi_filter_values(FilterField::ProjectStatus).include,
         ["Backlog"]
     );
     assert_eq!(
@@ -60,6 +60,66 @@ fn it_narrows_issues_and_project_prs_alike() {
     let mut got = shown(&a);
     got.sort();
     assert_eq!(got, ["A1", "P2", "W9"], "merged P2 is Done");
+}
+
+#[test]
+fn an_excluded_status_hides_its_issues_prs_and_board_group() {
+    let mut a = app();
+    a.board = true;
+    a.filters.hide_empty = false;
+    a.state_filter = StateFilter::All;
+    a.apply_multi_filter(
+        FilterField::ProjectStatus,
+        Picks {
+            include: vec![],
+            exclude: vec!["Done".into(), "No status".into()],
+        },
+    );
+    let mut got = shown(&a);
+    got.sort();
+    assert_eq!(got, ["A2", "P1", "P3", "W1", "W9"]);
+    let groups: Vec<&str> = a.status_groups.iter().map(|g| g.label()).collect();
+    assert_eq!(groups, ["Backlog", "In Progress", "Archived"]);
+    assert_eq!(
+        a.current_filter_value(FilterField::ProjectStatus),
+        "-Done, -No status"
+    );
+
+    let saved = a.layout("github");
+    let mut b = app();
+    b.apply_layout(&saved, false);
+    assert_eq!(
+        b.multi_filter_values(FilterField::ProjectStatus).exclude,
+        ["Done", "No status"]
+    );
+}
+
+/// A PR's labels are not fetched (#285): an exclude keeps PRs, an include
+/// hides them, in each of the label-based filters.
+#[test]
+fn label_excludes_keep_project_prs_and_includes_hide_them() {
+    for field in [
+        FilterField::Label,
+        FilterField::Priority,
+        FilterField::Status,
+    ] {
+        let mut a = app();
+        a.state_filter = StateFilter::All;
+        let prs = |a: &App| shown(a).iter().filter(|id| id.starts_with('P')).count();
+        a.rebuild_rows();
+        let all = prs(&a);
+        assert!(all > 0);
+        a.apply_multi_filter(
+            field,
+            Picks {
+                include: vec![],
+                exclude: vec!["security".into()],
+            },
+        );
+        assert_eq!(prs(&a), all, "{field:?} exclude");
+        a.apply_multi_filter(field, vec!["security".to_string()]);
+        assert_eq!(prs(&a), 0, "{field:?} include");
+    }
 }
 
 #[test]
@@ -106,7 +166,7 @@ fn another_project_drops_the_selection_and_a_refresh_keeps_it() {
     items.prs.clear();
     a.apply_project_items("org", this.number, Ok(items));
     assert_eq!(
-        a.multi_filter_values(FilterField::ProjectStatus),
+        a.multi_filter_values(FilterField::ProjectStatus).include,
         ["Backlog"]
     );
     assert!(shown(&a).is_empty(), "a gone value matches nothing");
@@ -114,7 +174,7 @@ fn another_project_drops_the_selection_and_a_refresh_keeps_it() {
     // Picking the same project again keeps it too.
     a.set_project_filter(&this.label());
     assert_eq!(
-        a.multi_filter_values(FilterField::ProjectStatus),
+        a.multi_filter_values(FilterField::ProjectStatus).include,
         ["Backlog"]
     );
 
@@ -169,7 +229,7 @@ fn the_selection_resumes_with_its_project_and_clears_with_all() {
     let mut b = app();
     b.filters.project = None;
     b.apply_layout(&saved, false);
-    let mut restored = b.multi_filter_values(FilterField::ProjectStatus);
+    let mut restored = b.multi_filter_values(FilterField::ProjectStatus).include;
     restored.sort();
     assert_eq!(restored, ["Backlog", "Done"]);
 

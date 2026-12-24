@@ -15,8 +15,9 @@ impl App {
                     FilterField::Repo => self.filters.repo = v,
                     FilterField::Assignee => self.filters.assignee = v,
                     FilterField::Author => self.filters.author = v,
-                    FilterField::Priority => self.filters.priority = parse_filter_list(&v),
-                    FilterField::Status => self.filters.status = parse_filter_list(&v),
+                    FilterField::Label => self.filters.label = parse_filter_list(&v).into(),
+                    FilterField::Priority => self.filters.priority = parse_filter_list(&v).into(),
+                    FilterField::Status => self.filters.status = parse_filter_list(&v).into(),
                     FilterField::CreatedAfter => self.filters.created_after = parse_date(&v),
                     FilterField::CreatedBefore => self.filters.created_before = parse_date(&v),
                     FilterField::UpdatedAfter => self.filters.updated_after = parse_date(&v),
@@ -24,7 +25,9 @@ impl App {
                     FilterField::ClosedAfter => self.filters.closed_after = parse_date(&v),
                     FilterField::ClosedBefore => self.filters.closed_before = parse_date(&v),
                     FilterField::Project => self.set_project_filter(&v),
-                    FilterField::ProjectStatus => self.set_project_statuses(parse_filter_list(&v)),
+                    FilterField::ProjectStatus => {
+                        self.set_project_statuses(parse_filter_list(&v).into())
+                    }
                     // "hide empty repos" toggles in place, never via input.
                     FilterField::HideEmpty => {}
                 }
@@ -35,13 +38,15 @@ impl App {
         self.expand_single_visible();
     }
 
-    /// Commit a multi-select filter field (priority, status) and recompute
-    /// the visible rows. An empty `values` clears the filter.
-    pub fn apply_multi_filter(&mut self, field: FilterField, values: Vec<String>) {
+    /// Commit a multi-select filter field and recompute the visible rows.
+    /// Empty picks clear the filter; a plain list of values is includes.
+    pub fn apply_multi_filter(&mut self, field: FilterField, picks: impl Into<Picks>) {
+        let picks = picks.into();
         match field {
-            FilterField::Priority => self.filters.priority = values,
-            FilterField::Status => self.filters.status = values,
-            FilterField::ProjectStatus => self.set_project_statuses(values),
+            FilterField::Label => self.filters.label = picks,
+            FilterField::Priority => self.filters.priority = picks,
+            FilterField::Status => self.filters.status = picks,
+            FilterField::ProjectStatus => self.set_project_statuses(picks),
             FilterField::Text
             | FilterField::Repo
             | FilterField::Assignee
@@ -59,9 +64,10 @@ impl App {
         self.expand_single_visible();
     }
 
-    /// A multi-select field's selected values, ticked when its picker opens.
-    pub fn multi_filter_values(&self, field: FilterField) -> Vec<String> {
+    /// A multi-select field's current picks, marked when its picker opens.
+    pub fn multi_filter_values(&self, field: FilterField) -> Picks {
         match field {
+            FilterField::Label => self.filters.label.clone(),
             FilterField::Priority => self.filters.priority.clone(),
             FilterField::Status => self.filters.status.clone(),
             FilterField::ProjectStatus => self
@@ -81,7 +87,7 @@ impl App {
             | FilterField::ClosedAfter
             | FilterField::ClosedBefore
             | FilterField::Project
-            | FilterField::HideEmpty => Vec::new(),
+            | FilterField::HideEmpty => Picks::default(),
         }
     }
 
@@ -92,8 +98,9 @@ impl App {
             FilterField::Repo => self.filters.repo.clone(),
             FilterField::Assignee => self.filters.assignee.clone(),
             FilterField::Author => self.filters.author.clone(),
-            FilterField::Priority => self.filters.priority.join(", "),
-            FilterField::Status => self.filters.status.join(", "),
+            FilterField::Label => self.filters.label.summary(),
+            FilterField::Priority => self.filters.priority.summary(),
+            FilterField::Status => self.filters.status.summary(),
             FilterField::CreatedAfter => d(self.filters.created_after),
             FilterField::CreatedBefore => d(self.filters.created_before),
             FilterField::UpdatedAfter => d(self.filters.updated_after),
@@ -107,7 +114,7 @@ impl App {
                 .map(|p| p.project.label())
                 .unwrap_or_default(),
             FilterField::ProjectStatus => match &self.filters.project {
-                Some(p) => p.statuses.join(", "),
+                Some(p) => p.statuses.summary(),
                 None => "choose a project first".to_string(),
             },
             FilterField::HideEmpty => {
@@ -118,9 +125,9 @@ impl App {
 
     /// Set the project Status sub-filter (#290). Without a project there is
     /// nothing to set it on: the row refuses before this is reached.
-    fn set_project_statuses(&mut self, values: Vec<String>) {
+    fn set_project_statuses(&mut self, picks: Picks) {
         if let Some(p) = self.filters.project.as_mut() {
-            p.statuses = values;
+            p.statuses = picks;
         }
     }
 

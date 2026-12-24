@@ -6,7 +6,7 @@ When you quit, the app remembers where you were; the next start resumes there. T
 
 | Saved | Not saved |
 |---|---|
-| Filters (text, repo, assignee, author, priority, status, the six date bounds, hide-empty), the state filter (open/closed/all), sort key and direction | Which org is browsed: startup still decides it, and the layout is looked up *for* it |
+| Filters (text, repo, assignee, author, label, priority, status, with their excludes (#285), the six date bounds, hide-empty), the state filter (open/closed/all), sort key and direction | Which org is browsed: startup still decides it, and the layout is looked up *for* it |
 | Collapsed repo groups, the repos already seen, collapsed sub-issue parents | Harness sessions: they reattach on their own |
 | The selected issue (by id) or repo header (by name), and the list position | Popups and half-typed input |
 | The detail pane: open or closed, focus, the comments or runs tab, folded comments | The fetched data (always refetched) and semantic-search hits (re-asked once data lands) |

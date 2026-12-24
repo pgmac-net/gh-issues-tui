@@ -275,7 +275,7 @@ pub(crate) fn board_test_app() -> App {
             statuses: vec!["Backlog".into(), "In Progress".into(), "Done".into()],
             prs: Vec::new(),
         })),
-        statuses: Vec::new(),
+        statuses: Picks::default(),
     });
     a.board = true;
     a.rebuild_rows();

@@ -39,8 +39,14 @@ pub struct SavedFilters {
     pub repo: String,
     pub assignee: String,
     pub author: String,
+    /// The multi-select filters' includes. Their excludes (#285) are the
+    /// `*_not` fields, apart so that older layouts keep their meaning.
+    pub label: Vec<String>,
+    pub label_not: Vec<String>,
     pub priority: Vec<String>,
+    pub priority_not: Vec<String>,
     pub status: Vec<String>,
+    pub status_not: Vec<String>,
     pub created_after: Option<NaiveDate>,
     pub created_before: Option<NaiveDate>,
     pub updated_after: Option<NaiveDate>,
@@ -53,6 +59,7 @@ pub struct SavedFilters {
     pub project: Option<crate::provider::types::ProjectRef>,
     /// The project's Status sub-filter (#290), restored with its project.
     pub project_statuses: Vec<String>,
+    pub project_statuses_not: Vec<String>,
 }
 
 /// Everything a resumed session needs to look like the one that was left.

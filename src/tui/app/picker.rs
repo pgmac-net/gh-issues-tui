@@ -32,6 +32,10 @@ pub struct PickerState {
     /// Toggled indices for a multi-select popup, in `options` terms
     /// (committed on Enter, discarded on Esc).
     pub multi_selected: std::collections::HashSet<usize>,
+    /// Excluded indices, in `options` terms (#285). Only the filter pickers
+    /// set it, through [`PickerState::cycle_multi`]; `start` empties it, so
+    /// the label editors can never show an exclude.
+    pub excluded: std::collections::HashSet<usize>,
     /// The issue the set-priority picker was requested for (#294). Guards a
     /// stale options response, and is the issue the pick is written to.
     pub priority_issue: Option<MutationTarget>,
@@ -46,11 +50,12 @@ pub struct PickerState {
 
 impl PickerState {
     /// Open a picker: set its options and initial highlight, and reset the
-    /// type-ahead filter.
+    /// type-ahead filter and the excludes.
     pub fn start(&mut self, options: Vec<String>, idx: usize) {
         self.options = options;
         self.idx = idx;
         self.filter.clear();
+        self.excluded.clear();
     }
 
     /// The picker view under the type-ahead filter: `(original index,
@@ -92,6 +97,31 @@ impl PickerState {
     pub fn toggle_multi(&mut self, orig: usize) {
         if !self.multi_selected.remove(&orig) {
             self.multi_selected.insert(orig);
+        }
+    }
+
+    /// Step `orig` through off, include, exclude and back (#285).
+    pub fn cycle_multi(&mut self, orig: usize) {
+        if self.multi_selected.remove(&orig) {
+            self.excluded.insert(orig);
+        } else if !self.excluded.remove(&orig) {
+            self.multi_selected.insert(orig);
+        }
+    }
+
+    /// The marked options as filter picks, in option order.
+    pub fn picks(&self) -> Picks {
+        let marked = |set: &HashSet<usize>| {
+            self.options
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| set.contains(i))
+                .map(|(_, o)| o.clone())
+                .collect()
+        };
+        Picks {
+            include: marked(&self.multi_selected),
+            exclude: marked(&self.excluded),
         }
     }
 
@@ -164,6 +194,7 @@ impl App {
             // Already starts with its own "—" row.
             FilterField::Project => return self.project_options(),
             FilterField::Text
+            | FilterField::Label
             | FilterField::Priority
             | FilterField::Status
             | FilterField::ProjectStatus
@@ -179,13 +210,41 @@ impl App {
         opts
     }
 
-    /// Options for a multi-select filter field (priority, status). No "—"
-    /// row — clearing is deselecting everything. Priority values are
+    /// Open a multi-select filter field's picker with its current picks
+    /// marked. A pick that is not among the options (a saved label no issue
+    /// loaded so far carries) is added to them: left out, accepting the
+    /// picker would silently drop it (#285).
+    pub fn open_multi_filter(&mut self, field: FilterField) {
+        let mut options = self.compute_multi_options(field);
+        let current = self.multi_filter_values(field);
+        for pick in current.include.iter().chain(&current.exclude) {
+            if !options.iter().any(|o| o.eq_ignore_ascii_case(pick)) {
+                options.push(pick.clone());
+            }
+        }
+        let marked = |picks: &[String]| -> HashSet<usize> {
+            options
+                .iter()
+                .enumerate()
+                .filter(|(_, o)| picks.iter().any(|p| p.eq_ignore_ascii_case(o)))
+                .map(|(i, _)| i)
+                .collect()
+        };
+        let (include, exclude) = (marked(&current.include), marked(&current.exclude));
+        self.picker.start(options, 0);
+        self.picker.multi_selected = include;
+        self.picker.excluded = exclude;
+        self.mode = Mode::SelectFieldMulti(field);
+    }
+
+    /// Options for a multi-select filter field. No "—"
+    /// row — clearing is deselecting everything. Labels are alphabetical. Priority values are
     /// ordered low → urgent with unknown values last (like the set-priority
     /// picker) and include labels whose rank was inferred (#164); status
     /// values stay alphabetical.
     pub fn compute_multi_options(&self, field: FilterField) -> Vec<String> {
         match field {
+            FilterField::Label => self.label_options(),
             FilterField::Priority => self.priority_filter_options(),
             FilterField::Status => self.label_values("status"),
             FilterField::ProjectStatus => self.project_status_options(),
@@ -280,6 +339,13 @@ impl App {
             .collect();
         v.sort();
         v.dedup();
+        v
+    }
+
+    /// Every label seen this session, by name whatever its case (#285).
+    fn label_options(&self) -> Vec<String> {
+        let mut v = self.vocab.labels.clone();
+        v.sort_by_key(|name| name.to_lowercase());
         v
     }
 

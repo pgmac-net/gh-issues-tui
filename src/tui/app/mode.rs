@@ -64,6 +64,8 @@ pub enum FilterField {
     Repo,
     Assignee,
     Author,
+    /// Any label by its whole name (#285).
+    Label,
     Priority,
     Status,
     CreatedAfter,
@@ -89,7 +91,8 @@ pub enum FieldKind {
     Text,
     /// A single-select picker with a `—` (no filter) row.
     Select,
-    /// A multi-select picker; several values OR together.
+    /// A multi-select picker whose values are included or excluded
+    /// ([`Picks`](super::Picks), #285).
     Multi,
     /// The calendar date picker.
     Calendar,
@@ -99,11 +102,12 @@ pub enum FieldKind {
 
 impl FilterField {
     /// Every row, in display order.
-    pub const ALL: [FilterField; 15] = [
+    pub const ALL: [FilterField; 16] = [
         FilterField::Text,
         FilterField::Repo,
         FilterField::Assignee,
         FilterField::Author,
+        FilterField::Label,
         FilterField::Priority,
         FilterField::Status,
         FilterField::CreatedAfter,
@@ -124,6 +128,7 @@ impl FilterField {
             FilterField::Repo => "repo",
             FilterField::Assignee => "assignee",
             FilterField::Author => "author",
+            FilterField::Label => "label",
             FilterField::Priority => "priority",
             FilterField::Status => "status",
             FilterField::CreatedAfter => "created after (YYYY-MM-DD)",
@@ -143,9 +148,10 @@ impl FilterField {
             FilterField::Text => FieldKind::Text,
             FilterField::Repo | FilterField::Assignee | FilterField::Author => FieldKind::Select,
             FilterField::Project => FieldKind::Select,
-            FilterField::Priority | FilterField::Status | FilterField::ProjectStatus => {
-                FieldKind::Multi
-            }
+            FilterField::Label
+            | FilterField::Priority
+            | FilterField::Status
+            | FilterField::ProjectStatus => FieldKind::Multi,
             FilterField::CreatedAfter
             | FilterField::CreatedBefore
             | FilterField::UpdatedAfter
@@ -166,7 +172,8 @@ pub enum Mode {
     FilterMenu,
     /// Picking from a list of values for a filter field.
     SelectField(FilterField),
-    /// Multi-select picker (Space toggles) for a filter field.
+    /// Multi-select picker (Space cycles off, include, exclude) for a filter
+    /// field.
     SelectFieldMulti(FilterField),
     /// Calendar date picker.
     Calendar(FilterField),

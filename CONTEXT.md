@@ -16,6 +16,10 @@ Terms used across this repo's code and docs.
 
 **Widen** and **narrow**: a filter change widens when it could show issues outside the loaded scope (clearing an assignee, showing closed issues), and narrows when it can only hide loaded ones. Narrowing never fetches; widening refetches the filtered scope once.
 
+**Picks** (#285): a multi-select filter's value: the values it **includes** (`[x]`, any of them must match) and **excludes** (`[-]`, none may; beats include). *Avoid*: "inverted filter", since one filter can do both; "hidden label", since it is the issues that are hidden.
+
+**Label filter** (#285): the filter editor's `label` row, matching whole label names. *Avoid*: "label group", which is one of the label, priority and status filters as the fetch scope sees them.
+
 ## Caching (#226)
 
 **Snapshot**: the last loaded issues of one org on one backend, with the loaded scope they were fetched with, kept on disk and drawn at startup before the first fetch lands. Read-only: writes go to the backend and the snapshot follows. *Avoid*: "cache" alone, which also covers the Jev answer caches; "offline copy", since nothing can be edited from it.

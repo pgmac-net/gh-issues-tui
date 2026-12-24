@@ -21,11 +21,11 @@ pub struct ProjectFilter {
     /// `None` until the items land; the filter then admits nothing, rather
     /// than everything, so the list never shows issues outside the project.
     pub items: Option<Arc<ProjectItems>>,
-    /// The Status sub-filter (#290): only items whose Status is one of these
-    /// pass, [`NO_STATUS`] standing for items with none. Empty is no filter.
+    /// The Status sub-filter (#290): the Statuses items must or must not
+    /// (#285) have, [`NO_STATUS`] standing for items with none.
     /// It belongs to this project, so choosing another drops it; a refresh of
     /// the same project keeps it, and a value that has gone matches nothing.
-    pub statuses: Vec<String>,
+    pub statuses: Picks,
 }
 
 /// The Status sub-filter's option for items with no Status set (#290), and
@@ -37,7 +37,7 @@ impl ProjectFilter {
         Self {
             project,
             items: None,
-            statuses: Vec::new(),
+            statuses: Picks::default(),
         }
     }
 
@@ -53,11 +53,8 @@ impl ProjectFilter {
     /// Whether an item with `status` passes the Status sub-filter (#290).
     /// Issues and project PRs both go through this, and so do board groups.
     pub fn status_ok(&self, status: Option<&str>) -> bool {
-        self.statuses.is_empty()
-            || self
-                .statuses
-                .iter()
-                .any(|s| s == status.unwrap_or(NO_STATUS))
+        let status = status.unwrap_or(NO_STATUS);
+        self.statuses.passes(|s| s == status)
     }
 
     /// Issue `id`'s Status in the project, when it has one.
