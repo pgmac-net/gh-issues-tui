@@ -72,34 +72,6 @@ fn on_or_before_in<Tz: chrono::TimeZone>(
     }
 }
 
-#[cfg(test)]
-mod tz_tests {
-    use chrono::FixedOffset;
-
-    use super::*;
-
-    #[test]
-    fn bounds_compare_local_days() {
-        let ts = Some("2026-10-28T22:00:00Z".parse::<DateTime<Utc>>().unwrap());
-        let day = NaiveDate::from_ymd_opt(2026, 10, 29);
-        let east10 = FixedOffset::east_opt(10 * 3600).unwrap();
-        let west5 = FixedOffset::west_opt(5 * 3600).unwrap();
-        // 22:00Z is the 29th at +10, still the 28th at -5.
-        assert!(on_or_after_in(ts, day, &east10));
-        assert!(!on_or_after_in(ts, day, &west5));
-        assert!(!on_or_before_in(
-            ts,
-            NaiveDate::from_ymd_opt(2026, 10, 28),
-            &east10
-        ));
-        assert!(on_or_before_in(
-            ts,
-            NaiveDate::from_ymd_opt(2026, 10, 28),
-            &west5
-        ));
-    }
-}
-
 #[derive(Debug, Clone)]
 pub struct Filters {
     pub text: String,
@@ -482,4 +454,32 @@ pub fn cmp_issues(a: &Issue, b: &Issue, key: SortKey, descending: bool) -> std::
 
 pub fn sort_issues(issues: &mut [Issue], key: SortKey, descending: bool) {
     issues.sort_by(|a, b| cmp_issues(a, b, key, descending));
+}
+
+#[cfg(test)]
+mod tz_tests {
+    use chrono::FixedOffset;
+
+    use super::*;
+
+    #[test]
+    fn bounds_compare_local_days() {
+        let ts = Some("2026-10-28T22:00:00Z".parse::<DateTime<Utc>>().unwrap());
+        let day = NaiveDate::from_ymd_opt(2026, 10, 29);
+        let east10 = FixedOffset::east_opt(10 * 3600).unwrap();
+        let west5 = FixedOffset::west_opt(5 * 3600).unwrap();
+        // 22:00Z is the 29th at +10, still the 28th at -5.
+        assert!(on_or_after_in(ts, day, &east10));
+        assert!(!on_or_after_in(ts, day, &west5));
+        assert!(!on_or_before_in(
+            ts,
+            NaiveDate::from_ymd_opt(2026, 10, 28),
+            &east10
+        ));
+        assert!(on_or_before_in(
+            ts,
+            NaiveDate::from_ymd_opt(2026, 10, 28),
+            &west5
+        ));
+    }
 }
