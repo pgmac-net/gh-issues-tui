@@ -84,6 +84,10 @@ Terms used across this repo's code and docs.
 
 **Outside sub-issue**: a sub-issue fetched for its parent because it is not in the loaded scope (another owner or repo not fetched, closed while showing open, outside a pushed-down filter) (#261). A full issue, filtered like any other, held in `App.outside` apart from `App.repos`: drawn as a context row, never counted, read-only (`o` and `Enter` open it). *Avoid*: "stub", which has only what a descendant's ancestry carries; "loaded", which still means inside the loaded scope.
 
+**Find** (#314): `/`, which moves the cursor to a row by its text and changes nothing about what is listed. *Avoid*: "search", which also reads as the next term.
+
+**Text filter**: the filter editor's text field, which narrows the list by title, body and number, and is where semantic search applies.
+
 **Completion bar** (#311): a parent's progress in the detail pane, one **segment** per sub-issue. *Avoid*: "progress bar" alone, which reads as loading.
 
 **Status label**: an open sub-issue's `status:*` label, or `in-progress`, `in-review`, `blocked`, `todo`, `backlog`, whose colour its segment takes. *Avoid*: confusing it with **project status**, which is a project field, not a label.

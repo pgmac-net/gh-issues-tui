@@ -353,6 +353,8 @@ async fn event_loop(
     // Restored by `Drop` on every exit path out of this function, and by the
     // panic hook in `main` on the ones that never unwind this far.
     let mut title = crate::tui::title::TerminalTitle::new();
+    // Extended keys, only while the find prompt is open (#314).
+    let mut extended_keys = crate::tui::keyboard::ExtendedKeys::new(std::io::stdout());
 
     loop {
         // Driven off the drawn state rather than hooked into attach/detach/
@@ -360,6 +362,7 @@ async fn event_loop(
         // out of step with what is actually on screen. `sync` is a no-op
         // unless the title really changed, so this costs nothing per frame.
         title.sync(app.harness.active_meta().map(|s| s.issue_ref.as_str()));
+        extended_keys.sync(app.mode == Mode::Find);
 
         app.sync_loading(std::time::Instant::now());
         app.prune_pins(std::time::Instant::now());
@@ -415,7 +418,7 @@ async fn event_loop(
                         // already cached settles it without any event landing,
                         // so the badge is asked for from here too.
                         spawn_readiness(&mut app, typesafe.issue_text.as_ref(), &tx);
-                        // Submitting `/`, the filter editor's text field, or a
+                        // Submitting the filter editor's text field, or a
                         // change that exposes unjudged issues all land here.
                         spawn_semantic_search(&mut app, typesafe.issue_text.as_ref(), &tx);
                         // A filter change that reaches past the loaded data
@@ -1574,7 +1577,10 @@ mod tests {
         let client = test_client();
         let (tx, _rx) = mpsc::unbounded_channel::<AppEvent>();
 
-        app.apply_filter_input(crate::tui::app::InputKind::Search, "disk");
+        app.apply_filter_input(
+            crate::tui::app::InputKind::FilterField(crate::tui::app::FilterField::Text),
+            "disk",
+        );
         assert_eq!(app.selected_issue().map(|i| i.id.as_str()), Some("I_2"));
         detail_follow(&mut app, &client, &tx);
 
@@ -1970,7 +1976,7 @@ mod tests {
     }
 
     /// Semantic search is gated on the issue-text consent (#158). Without it
-    /// nothing is sent and nothing is marked judged, so `/` stays the substring
+    /// nothing is sent and nothing is marked judged, so the filter stays the substring
     /// match it always was.
     #[test]
     fn semantic_search_is_inert_without_the_issue_text_consent() {

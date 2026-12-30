@@ -81,16 +81,23 @@ mod tests {
     fn question_mark_types_in_a_search_but_f1_opens_help_over_it() {
         let mut app = app();
         let mut r = rig();
-        press(&mut app, &mut r, KeyCode::Char('/'));
+        app.input.start("");
+        app.mode = Mode::Input(InputKind::FilterField(FilterField::Text));
         press(&mut app, &mut r, KeyCode::Char('a'));
         press(&mut app, &mut r, KeyCode::Char('?'));
-        assert_eq!(app.mode, Mode::Input(InputKind::Search));
+        assert_eq!(
+            app.mode,
+            Mode::Input(InputKind::FilterField(FilterField::Text))
+        );
         assert_eq!(app.input.buffer, "a?", "typed, not help");
 
         press(&mut app, &mut r, KeyCode::F(1));
         assert_eq!(app.mode, Mode::Help(HelpTopic::Search));
         press(&mut app, &mut r, KeyCode::Esc);
-        assert_eq!(app.mode, Mode::Input(InputKind::Search));
+        assert_eq!(
+            app.mode,
+            Mode::Input(InputKind::FilterField(FilterField::Text))
+        );
         assert_eq!(app.input.buffer, "a?", "the half-typed search survives");
     }
 

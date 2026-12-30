@@ -265,9 +265,12 @@ pub(crate) fn handle_normal_key(
         // filters & sort
         KeyCode::Char('/') => match app.focus {
             Focus::Detail if app.repo_view_showing() => app.open_run_search(),
+            // Find in the list (#314). It moves the list's cursor, so the
+            // list takes focus. The text filter lives in `F`.
             _ => {
-                app.input.start(&app.filters.text.clone());
-                app.mode = Mode::Input(InputKind::Search);
+                app.focus = Focus::List;
+                app.input.start("");
+                app.mode = Mode::Find;
             }
         },
         // jump the selection to an issue by number (does not filter the list)

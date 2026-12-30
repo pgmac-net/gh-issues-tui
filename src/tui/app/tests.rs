@@ -397,7 +397,7 @@ fn filtering_to_single_repo_expands_it() {
     // Text search narrowing to one group expands too.
     app.set_all_collapsed(true);
     app.apply_filter_input(InputKind::FilterField(FilterField::Repo), "");
-    app.apply_filter_input(InputKind::Search, "docs");
+    app.apply_filter_input(InputKind::FilterField(FilterField::Text), "docs");
     assert_eq!(app.visible_issue_count(), 1); // beta's "docs fix"
 }
 
@@ -422,7 +422,7 @@ fn manual_collapse_sticks_until_filters_change_again() {
     app.toggle_collapse(); // user folds it — must stay folded
     assert_eq!(app.visible_issue_count(), 0);
 
-    app.apply_filter_input(InputKind::Search, "docs"); // filters change
+    app.apply_filter_input(InputKind::FilterField(FilterField::Text), "docs"); // filters change
     assert_eq!(app.visible_issue_count(), 1); // re-expanded
 }
 
@@ -2298,7 +2298,7 @@ fn auto_refresh_gated_by_loading_rate_limit_and_mode() {
     assert!(!app.should_auto_refresh());
     app.rate_limit_error = None;
 
-    app.mode = Mode::Input(InputKind::Search);
+    app.mode = Mode::Input(InputKind::FilterField(FilterField::Text));
     assert!(!app.should_auto_refresh());
     app.mode = Mode::ConfirmState;
     assert!(!app.should_auto_refresh());
@@ -2308,7 +2308,7 @@ fn auto_refresh_gated_by_loading_rate_limit_and_mode() {
     app.open_help(HelpTopic::Keys);
     assert!(app.should_auto_refresh());
     app.close_help();
-    app.mode = Mode::Input(InputKind::Search);
+    app.mode = Mode::Input(InputKind::FilterField(FilterField::Text));
     app.open_help(HelpTopic::Search);
     assert!(!app.should_auto_refresh());
     app.close_help();
@@ -3713,7 +3713,10 @@ fn a_failure_latches_off_and_keeps_substring_results() {
 /// clear stale hits and both can trigger a search. The ticket named only `/`.
 #[test]
 fn both_text_entry_points_clear_hits_and_can_search() {
-    for kind in [InputKind::Search, InputKind::FilterField(FilterField::Text)] {
+    for kind in [
+        InputKind::FilterField(FilterField::Text),
+        InputKind::FilterField(FilterField::Text),
+    ] {
         let mut app = search_app();
         app.filters.semantic_hits = hit_ids(&["I_1"]);
         app.apply_filter_input(kind, QUERY);
@@ -3926,7 +3929,10 @@ fn f1_context_picks_the_page_for_where_you_are() {
 
     // Searching and the filter editor's text field.
     assert_eq!(
-        at(&mut app, Mode::Input(InputKind::Search)),
+        at(
+            &mut app,
+            Mode::Input(InputKind::FilterField(FilterField::Text))
+        ),
         HelpTopic::Search
     );
     assert_eq!(
@@ -3974,7 +3980,7 @@ fn the_context_table_still_points_at_the_right_filter_rows() {
 #[test]
 fn closing_help_returns_to_a_half_typed_search() {
     let mut app = search_app();
-    app.mode = Mode::Input(InputKind::Search);
+    app.mode = Mode::Input(InputKind::FilterField(FilterField::Text));
     app.input.buffer = "half typed".into();
     app.input.cursor = 4;
 
@@ -3982,7 +3988,10 @@ fn closing_help_returns_to_a_half_typed_search() {
     assert_eq!(app.mode, Mode::Help(HelpTopic::Search));
     app.close_help();
 
-    assert_eq!(app.mode, Mode::Input(InputKind::Search));
+    assert_eq!(
+        app.mode,
+        Mode::Input(InputKind::FilterField(FilterField::Text))
+    );
     assert_eq!(app.input.buffer, "half typed");
     assert_eq!(app.input.cursor, 4);
 }

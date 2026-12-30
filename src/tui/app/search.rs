@@ -69,8 +69,8 @@ fn short_reason(error: &str) -> String {
 }
 
 impl App {
-    /// Set the text filter. The single path both `/` and the filter editor's
-    /// text field take, so semantic hits can never outlive the query they were
+    /// Set the text filter. The single path every change to the
+    /// filter's text takes, so semantic hits can never outlive the query they were
     /// judged for — even when the new query is never sent (a bare number, or
     /// no consent), stale hits would otherwise silently widen it.
     pub fn set_text_filter(&mut self, text: String) {

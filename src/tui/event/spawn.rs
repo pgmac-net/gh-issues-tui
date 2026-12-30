@@ -348,7 +348,7 @@ pub(crate) fn spawn_readiness(
 
 /// Run a semantic search (#158), if there is anything to ask.
 ///
-/// Gated on the `send_issue_text` consent: `None` means `/` stays exactly the
+/// Gated on the `send_issue_text` consent: `None` means the text filter stays exactly the
 /// substring match it always was. Beyond that, a no-op unless
 /// `App::begin_semantic_search` finds unjudged candidates for the current query —
 /// so it is safe to call after every key and every event, and it never fires per

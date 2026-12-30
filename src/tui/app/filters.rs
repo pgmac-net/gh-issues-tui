@@ -130,7 +130,7 @@ impl Default for Filters {
 impl Filters {
     /// The text as a literal: a lowercase substring of the title or body, or
     /// the issue's number. Semantic hits are *not* consulted here — this is what
-    /// `/` matched before semantic search, and what the info bar's "+N added"
+    /// the text filter matched before semantic search, and what the info bar's "+N added"
     /// is measured against (#184).
     pub fn substring_match(&self, issue: &Issue) -> bool {
         let needle = self.text.to_lowercase();

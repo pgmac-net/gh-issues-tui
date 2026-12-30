@@ -5,19 +5,19 @@ Ticket: [pgmac-net/gh-issues-tui#158](https://github.com/pgmac-net/gh-issues-tui
 
 ## What it does
 
-`/` matches the query as a lowercase substring of an issue's title or body, or
+The text filter (`F`, then `Enter`; it was on `/` until [find in the list](find-in-list.md), #314) matches the query as a lowercase substring of an issue's title or body, or
 its number. Searching "the auth bug" misses an issue titled *login token expiry
-off-by-one*: you have to already know the author's words. And because `/` treats
+off-by-one*: you have to already know the author's words. And because it treats
 the whole query as **one** needle, any multi-word natural-language query matches
 almost nothing.
 
-With semantic search on, `/` becomes a **union**:
+With semantic search on, the filter becomes a **union**:
 
 - substring hits appear **instantly**, exactly as before;
 - issues judged to be *about* the query are **added** a few seconds later.
 
 Nothing is lost. `#123`, an exact error string and a hostname still match. A
-slow, failed or offline request leaves exactly the old substring behaviour. `/`
+slow, failed or offline request leaves exactly the old substring behaviour. It
 still only **narrows** the visible set — sort order is untouched.
 
 ## Turning it on
@@ -47,7 +47,7 @@ Since #184, the info bar says so while a query that would be sent is typed:
 - `semantic: +3` — it landed and added 3 issues the substring match did not
   already show. `+0` is a real answer: nothing else scored above
   `SEARCH_YES`.
-- `semantic: off (<reason>)` — asking failed. `/` is substring-only until you
+- `semantic: off (<reason>)` — asking failed. the filter is substring-only until you
   switch org (`w`), which retries. Before #184 this needed the status bar's
   one-off message, which used the same wording but has since been folded into
   the indicator.
@@ -75,7 +75,7 @@ substring already answers those exactly.
 After every key and every event, the app checks whether there is anything new
 to ask, and asks only then:
 
-- **the text changes** (`/`, or the filter editor's text field) — old hits are
+- **the text changes** (the filter editor's text field) — old hits are
   dropped at once, even if the new query is never sent;
 - **the candidate set gains issues not yet judged for this query** — relaxing a
   filter, switching to show closed issues, or a refresh bringing new issues.

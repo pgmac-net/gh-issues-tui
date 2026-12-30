@@ -1,7 +1,8 @@
+use super::popups::cursor_spans;
 use super::prelude::*;
 use super::widgets::label_color;
 use crate::tui::app::search::SemanticIndicator;
-use crate::tui::app::{Focus, InputKind, Row};
+use crate::tui::app::{Focus, InputKind, Mode, Row, input_scroll_skip};
 use ratatui::widgets::ListState;
 
 /// A group header's count: its issues, and its project PRs apart (#289),
@@ -412,7 +413,6 @@ pub(super) fn draw_info_bar(f: &mut Frame, app: &App, t: &Theme, area: Rect) {
 /// The prompt title shown on the single-line input popup for each kind.
 pub(super) fn input_prompt(kind: InputKind) -> &'static str {
     match kind {
-        InputKind::Search => "search",
         InputKind::FilterField(field) => field.label(),
         InputKind::Assignees => "assignees (comma-separated logins)",
         InputKind::Title => "title",
@@ -422,7 +422,49 @@ pub(super) fn input_prompt(kind: InputKind) -> &'static str {
     }
 }
 
+/// The `/` find prompt (#314): the text, where the cursor is among the
+/// matches, and the keys. It sits on the bottom line so no match is covered.
+fn find_prompt(app: &App, t: &Theme, width: u16) -> Vec<Span<'static>> {
+    let dim = Style::default().fg(t.dim);
+    let query = app.input.buffer.as_str();
+    let (count, keys) = if query.is_empty() {
+        let keys = match app.find.last.as_str() {
+            "" => "type to find · Esc close".to_string(),
+            last => format!("Enter repeats \u{201c}{last}\u{201d} · Esc close"),
+        };
+        (None, keys)
+    } else {
+        let count = match app.find_position(query) {
+            (_, 0) => Span::styled("no match", Style::default().fg(t.warning)),
+            (at, total) => {
+                let at = at.map_or_else(|| "\u{2013}".to_string(), |n| n.to_string());
+                Span::styled(format!("{at}/{total}"), Style::default().fg(t.accent))
+            }
+        };
+        let keys = "Enter/\u{2193} next · Shift+Enter/\u{2191} prev · Esc close";
+        (Some(count), keys.to_string())
+    };
+    // The text scrolls rather than pushing the count off the line; the keys
+    // are what a narrow terminal loses.
+    let room = (width as usize).saturating_sub(16).max(1);
+    let skip = input_scroll_skip(app.input.cursor, room);
+    let visible: String = query.chars().skip(skip).take(room).collect();
+    let mut spans = vec![Span::styled(" /", Style::default().fg(t.accent))];
+    spans.extend(cursor_spans(&visible, app.input.cursor - skip));
+    if let Some(count) = count {
+        spans.push(Span::raw("   "));
+        spans.push(count);
+    }
+    spans.push(Span::styled(format!("   {keys}"), dim));
+    spans
+}
+
 pub(super) fn draw_bottom_line(f: &mut Frame, app: &App, t: &Theme, area: Rect) {
+    if app.mode == Mode::Find {
+        let spans = find_prompt(app, t, area.width);
+        f.render_widget(Paragraph::new(Line::from(spans)), area);
+        return;
+    }
     // A sticky startup warning outranks the status line (#250).
     let mut spans = if let Some(w) = &app.config_warning {
         vec![Span::styled(
@@ -582,5 +624,56 @@ mod indicator_tests {
         app.config_warning = None;
         let bottom = row(&render_app(&app, 100, 20), 19, 100);
         assert!(bottom.contains("loaded 3 issues"), "{bottom}");
+    }
+
+    /// The last row of an `w`-wide render with the find prompt open.
+    fn find_line(typed: &str, last: &str, selected: usize, w: u16) -> String {
+        let mut app = test_app();
+        app.set_data(vec![crate::provider::types::RepoIssues {
+            repo: "r".into(),
+            repo_url: "u".into(),
+            issues: vec![issue(Vec::new())],
+        }]);
+        app.select_row(selected);
+        app.mode = crate::tui::app::Mode::Find;
+        app.input.start(typed);
+        app.find.last = last.into();
+        app.status = Some("a status line".into());
+        let buf = render_app(&app, w, 24);
+        (0..w).map(|x| buf[(x, 23)].symbol()).collect()
+    }
+
+    /// #314: the prompt takes the status line, so the list stays visible.
+    #[test]
+    fn the_find_prompt_replaces_the_status_line_with_the_match_position() {
+        let line = find_line("calico", "", 1, 100);
+        assert!(line.starts_with(" /calico"), "{line}");
+        assert!(line.contains("1/1"), "{line}");
+        assert!(line.contains("Shift+Enter/\u{2191} prev"), "{line}");
+        assert!(!line.contains("a status line"), "{line}");
+    }
+
+    #[test]
+    fn the_find_prompt_says_when_nothing_matches_or_the_cursor_is_off_a_match() {
+        assert!(find_line("zzz", "", 1, 100).contains("no match"));
+        assert!(find_line("calico", "", 0, 100).contains("\u{2013}/1"));
+    }
+
+    #[test]
+    fn an_empty_find_prompt_offers_the_last_search() {
+        let line = find_line("", "calico", 1, 100);
+        assert!(
+            line.contains("Enter repeats \u{201c}calico\u{201d}"),
+            "{line}"
+        );
+        assert!(!line.contains("no match"), "{line}");
+    }
+
+    #[test]
+    fn a_long_find_string_keeps_its_end_and_the_position_on_screen() {
+        let typed = format!("{}END", "x".repeat(200));
+        let line = find_line(&typed, "", 1, 60);
+        assert!(line.contains("END"), "{line}");
+        assert!(line.contains("no match"), "{line}");
     }
 }

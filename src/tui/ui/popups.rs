@@ -696,7 +696,7 @@ pub(super) const LIST_HELP: &[(&str, &str)] = &[
     ("Esc / q", "close detail pane"),
     ("o / O", "open issue / repo in browser"),
     ("y", "copy issue ref to clipboard"),
-    ("/", "text search (workflows view: search runs)"),
+    ("/", "find in the list (workflows view: search runs)"),
     ("#", "jump to issue number"),
     ("f", "cycle state filter (workflows view: filter runs)"),
     ("F", "filter editor (pickers + calendar)"),
@@ -954,7 +954,7 @@ mod tests {
     fn help_from_the_list_keeps_the_list_keys() {
         let text = rendered_help(false);
         assert!(text.contains("new issue"), "got: {text}");
-        assert!(text.contains("text search"), "got: {text}");
+        assert!(text.contains("find in the list"), "got: {text}");
     }
 
     #[test]

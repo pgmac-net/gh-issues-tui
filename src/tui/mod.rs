@@ -1,6 +1,7 @@
 pub mod app;
 pub mod event;
 pub mod harness;
+pub mod keyboard;
 pub mod layout;
 pub mod layout_state;
 pub mod linkmap;

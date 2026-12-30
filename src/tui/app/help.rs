@@ -12,7 +12,7 @@ use super::prelude::*;
 pub enum HelpTopic {
     /// The key table — generated from `LIST_HELP`, so it cannot drift.
     Keys,
-    /// Semantic `/` search (#158).
+    /// Semantic text search (#158).
     Search,
     /// The ticket-readiness badge (#160).
     Readiness,
@@ -121,7 +121,6 @@ impl App {
                     HelpTopic::Keys
                 }
             }
-            Mode::Input(InputKind::Search) => HelpTopic::Search,
             // Filter-editor rows that have a help page of their own.
             Mode::Input(InputKind::FilterField(FilterField::Text)) => HelpTopic::Search,
             Mode::FilterMenu if self.filter_menu_field == FilterField::Text => HelpTopic::Search,

@@ -266,7 +266,7 @@ mod tests {
         let text = text_of(&render_app(&app, 80, 24));
         assert!(!text.trim().is_empty());
         assert!(
-            text.contains("Only `/`") || text.contains("Only /"),
+            text.contains("Only the text filter"),
             "the final bullet, not a blank popup: {text}"
         );
     }
@@ -295,7 +295,9 @@ mod tests {
     #[test]
     fn the_input_popup_says_where_help_is() {
         let mut app = test_app();
-        app.mode = Mode::Input(crate::tui::app::InputKind::Search);
+        app.mode = Mode::Input(crate::tui::app::InputKind::FilterField(
+            crate::tui::app::FilterField::Text,
+        ));
         assert!(text_of(&render_app(&app, 80, 24)).contains("F1 help"));
     }
 
