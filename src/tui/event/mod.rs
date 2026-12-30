@@ -415,7 +415,7 @@ async fn event_loop(
                         // already cached settles it without any event landing,
                         // so the badge is asked for from here too.
                         spawn_readiness(&mut app, typesafe.issue_text.as_ref(), &tx);
-                        // Submitting `/`, the filter editor's text field, or a
+                        // Submitting the filter editor's text field, or a
                         // change that exposes unjudged issues all land here.
                         spawn_semantic_search(&mut app, typesafe.issue_text.as_ref(), &tx);
                         // A filter change that reaches past the loaded data
@@ -1574,7 +1574,10 @@ mod tests {
         let client = test_client();
         let (tx, _rx) = mpsc::unbounded_channel::<AppEvent>();
 
-        app.apply_filter_input(crate::tui::app::InputKind::Search, "disk");
+        app.apply_filter_input(
+            crate::tui::app::InputKind::FilterField(crate::tui::app::FilterField::Text),
+            "disk",
+        );
         assert_eq!(app.selected_issue().map(|i| i.id.as_str()), Some("I_2"));
         detail_follow(&mut app, &client, &tx);
 
@@ -1970,7 +1973,7 @@ mod tests {
     }
 
     /// Semantic search is gated on the issue-text consent (#158). Without it
-    /// nothing is sent and nothing is marked judged, so `/` stays the substring
+    /// nothing is sent and nothing is marked judged, so the filter stays the substring
     /// match it always was.
     #[test]
     fn semantic_search_is_inert_without_the_issue_text_consent() {

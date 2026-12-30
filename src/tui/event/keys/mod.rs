@@ -6,6 +6,7 @@ use super::prelude::*;
 pub(crate) mod confirm;
 pub(crate) mod detail;
 pub(crate) mod filter;
+pub(crate) mod find;
 pub(crate) mod form;
 pub(crate) mod harness;
 pub(crate) mod help;
@@ -25,6 +26,7 @@ use filter::{
     handle_calendar_key, handle_filter_menu_key, handle_select_field_key,
     handle_select_field_multi_key,
 };
+use find::handle_find_key;
 use form::{handle_form_multi_key, handle_form_select_key, handle_issue_form_key};
 pub(crate) use harness::HarnessCtx;
 use harness::{
@@ -60,6 +62,7 @@ pub(super) fn handle_key(
         Mode::SessionPicker => handle_session_picker_key(app, key),
         Mode::ConfirmHarness(what) => handle_confirm_harness_key(app, key, what, hx),
         Mode::Input(kind) => handle_input_key(app, key, kind, client, tx),
+        Mode::Find => handle_find_key(app, key, client, tx),
         Mode::FilterMenu => handle_filter_menu_key(app, key),
         Mode::SelectField(idx) => handle_select_field_key(app, key, idx),
         Mode::SelectFieldMulti(idx) => handle_select_field_multi_key(app, key, idx),

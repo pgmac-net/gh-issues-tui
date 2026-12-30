@@ -431,8 +431,8 @@ impl App {
     /// Move the selection to the loaded issue with `number`, expanding its
     /// repo group if collapsed. Searches the currently-selected repo group
     /// first, then the rest in order, so repeated numbers across repos stay
-    /// unambiguous in the common single-repo/filtered view. Unlike `/`
-    /// search this never filters the list *down*: if the target is loaded
+    /// unambiguous in the common single-repo/filtered view. Unlike the text
+    /// filter this never filters the list *down*: if the target is loaded
     /// but hidden by the active filters or state filter, those are cleared
     /// (state → `All`) so the row becomes visible before jumping — widening,
     /// not narrowing. Returns false (selection unchanged, status set) when no
@@ -488,7 +488,7 @@ impl App {
         let repo_name = self.repos[repo_idx].repo.clone();
 
         // Reveal the issue if the active filters currently hide it — clearing
-        // widens the list, which is the opposite of `/` search's narrowing and
+        // widens the list, which is the opposite of the text filter's narrowing and
         // keeps the ticket's "mustn't filter the list" intent.
         let exact = self.repo_filter_exact();
         let hidden = !self.filters.repo_matches(&repo_name, exact)

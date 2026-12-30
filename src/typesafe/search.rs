@@ -1,8 +1,8 @@
 //! Semantic issue search (#158).
 //!
-//! With the `send_issue_text` consent, `/` becomes a **union**: substring hits
+//! With the `send_issue_text` consent, the text filter becomes a **union**: substring hits
 //! appear instantly as before, and issues judged to be *about* the query are
-//! added when this lands. Without the consent, `/` is exactly the old substring
+//! added when this lands. Without the consent, the filter is exactly the old substring
 //! match. See `docs/semantic-search.md`.
 //!
 //! **Shape: one isolated request per candidate** — state `{query, issue}`, one

@@ -168,6 +168,9 @@ pub enum Mode {
     Normal,
     /// Single-line text input; `kind` says what the submitted text does.
     Input(InputKind),
+    /// The `/` find prompt on the bottom line (#314): moves the selection to
+    /// matching rows without filtering.
+    Find,
     /// Filter editor list.
     FilterMenu,
     /// Picking from a list of values for a filter field.
@@ -239,7 +242,6 @@ pub enum HarnessConfirm {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InputKind {
-    Search,
     FilterField(FilterField),
     Assignees,
     Title,

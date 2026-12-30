@@ -35,11 +35,9 @@ pub(crate) fn submit_input(
     tx: &mpsc::UnboundedSender<AppEvent>,
 ) {
     match kind {
-        InputKind::Search | InputKind::FilterField(_) => {
+        InputKind::FilterField(_) => {
             app.apply_filter_input(kind, &value);
-            if matches!(kind, InputKind::FilterField(_)) {
-                app.mode = Mode::FilterMenu;
-            }
+            app.mode = Mode::FilterMenu;
         }
         InputKind::Assignees => {
             let Some(issue) = app.write_target.take() else {

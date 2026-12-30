@@ -237,7 +237,7 @@ mod tests {
     }
 
     fn search(a: &mut App, text: &str) {
-        a.apply_filter_input(InputKind::Search, text);
+        a.apply_filter_input(InputKind::FilterField(FilterField::Text), text);
     }
 
     #[test]

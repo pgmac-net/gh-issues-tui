@@ -6,33 +6,29 @@ impl App {
     /// Apply the submitted input buffer according to the active input kind.
     /// Returns the action the event loop must run, if any.
     pub fn apply_filter_input(&mut self, kind: InputKind, value: &str) {
-        match kind {
-            InputKind::Search => self.set_text_filter(value.to_string()),
-            InputKind::FilterField(field) => {
-                let v = value.trim().to_string();
-                match field {
-                    FilterField::Text => self.set_text_filter(v),
-                    FilterField::Repo => self.filters.repo = v,
-                    FilterField::Assignee => self.filters.assignee = v,
-                    FilterField::Author => self.filters.author = v,
-                    FilterField::Label => self.filters.label = parse_filter_list(&v).into(),
-                    FilterField::Priority => self.filters.priority = parse_filter_list(&v).into(),
-                    FilterField::Status => self.filters.status = parse_filter_list(&v).into(),
-                    FilterField::CreatedAfter => self.filters.created_after = parse_date(&v),
-                    FilterField::CreatedBefore => self.filters.created_before = parse_date(&v),
-                    FilterField::UpdatedAfter => self.filters.updated_after = parse_date(&v),
-                    FilterField::UpdatedBefore => self.filters.updated_before = parse_date(&v),
-                    FilterField::ClosedAfter => self.filters.closed_after = parse_date(&v),
-                    FilterField::ClosedBefore => self.filters.closed_before = parse_date(&v),
-                    FilterField::Project => self.set_project_filter(&v),
-                    FilterField::ProjectStatus => {
-                        self.set_project_statuses(parse_filter_list(&v).into())
-                    }
-                    // "hide empty repos" toggles in place, never via input.
-                    FilterField::HideEmpty => {}
+        if let InputKind::FilterField(field) = kind {
+            let v = value.trim().to_string();
+            match field {
+                FilterField::Text => self.set_text_filter(v),
+                FilterField::Repo => self.filters.repo = v,
+                FilterField::Assignee => self.filters.assignee = v,
+                FilterField::Author => self.filters.author = v,
+                FilterField::Label => self.filters.label = parse_filter_list(&v).into(),
+                FilterField::Priority => self.filters.priority = parse_filter_list(&v).into(),
+                FilterField::Status => self.filters.status = parse_filter_list(&v).into(),
+                FilterField::CreatedAfter => self.filters.created_after = parse_date(&v),
+                FilterField::CreatedBefore => self.filters.created_before = parse_date(&v),
+                FilterField::UpdatedAfter => self.filters.updated_after = parse_date(&v),
+                FilterField::UpdatedBefore => self.filters.updated_before = parse_date(&v),
+                FilterField::ClosedAfter => self.filters.closed_after = parse_date(&v),
+                FilterField::ClosedBefore => self.filters.closed_before = parse_date(&v),
+                FilterField::Project => self.set_project_filter(&v),
+                FilterField::ProjectStatus => {
+                    self.set_project_statuses(parse_filter_list(&v).into())
                 }
+                // "hide empty repos" toggles in place, never via input.
+                FilterField::HideEmpty => {}
             }
-            _ => {}
         }
         self.rebuild_rows();
         self.expand_single_visible();

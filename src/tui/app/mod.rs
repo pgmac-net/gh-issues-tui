@@ -11,6 +11,7 @@ mod detail;
 mod editor;
 mod filter_input;
 mod filters;
+pub mod find;
 mod form;
 mod harness;
 pub mod help;
@@ -53,6 +54,7 @@ pub(crate) use board::board_test_app;
 pub use detail::{DetailGeometry, DetailState};
 pub use editor::*;
 pub use filters::*;
+pub use find::FindState;
 pub use form::*;
 pub use harness::{HarnessState, LaunchAction, SessionId, SessionMeta, SessionStatus};
 pub use help::{HelpState, HelpTopic, StatusLine, Tone};
@@ -241,6 +243,8 @@ pub struct App {
     pub typesafe: crate::typesafe::Status,
     /// The help viewer's return point and scroll (#184).
     pub help: HelpState,
+    /// Find in the list (#314).
+    pub find: FindState,
     /// Coding-harness sessions (#23) — metadata only; the PTYs themselves
     /// are owned by the event loop. Deliberately *not* reset by
     /// `switch_org`: an agent working a ticket is unaffected by the list
@@ -323,6 +327,7 @@ impl App {
             search: SearchState::default(),
             typesafe: Default::default(),
             help: HelpState::default(),
+            find: FindState::default(),
             pr: PrState::default(),
             runs: RunsState::default(),
             repo_runs: RepoRunsState::default(),

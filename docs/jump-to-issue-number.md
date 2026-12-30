@@ -5,7 +5,7 @@ Ticket: [pgmac-net/gh-issues-tui#62](https://github.com/pgmac-net/gh-issues-tui/
 ## What it does
 
 Press `#`, type an issue number, press `Enter` — the selector bar **moves to that
-issue**. Unlike `/` free-text search (which narrows the list via the text filter),
+issue**. Like [`/` find](find-in-list.md), and unlike the text filter (which narrows the list),
 `#` never filters the list down. It is a navigation aid, not a filter.
 
 ## Behaviour

@@ -132,7 +132,7 @@ copy_format = "{owner}/{repo}#{number}"   # `y` clipboard format (default shown)
 spinner_glyphs = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"          # refresh indicator frames, one column wide each (default shown)
 spinner_hue_revolutions = 10              # glyph revolutions per rainbow cycle, >= 1 (default: 10)
 infer_priority_ranks = false              # rank non-`priority:` labels (P0, sev1…); needs TYPESAFE_API_KEY (default: false)
-send_issue_text = false                   # send issue text for the readiness badge and semantic `/` search; needs TYPESAFE_API_KEY (default: false)
+send_issue_text = false                   # send issue text for the readiness badge and semantic text search; needs TYPESAFE_API_KEY (default: false)
 
 default_harness = "claude"                # harness `A` launches (unset: `A` asks)
 workspace_roots = ["~/pgmac", "~/projects"]   # searched for a repo's clone
@@ -158,7 +158,7 @@ With `default_org` set, plain `gh-issues` works without `--org`. By default the 
 
 On a repo that **does** use `priority:*`, nothing changes: the `p` picker offers those labels and writes exactly what it always did. On a repo that **does not**, `p` offers the repo's own ranked labels — and because setting one replaces the issue's existing priority label, any write that would remove a label the model ranked asks first, naming each one. Details: [`docs/priority-rank-inference.md`](docs/priority-rank-inference.md) and [`docs/inferred-priority-write-path.md`](docs/inferred-priority-write-path.md).
 
-`send_issue_text` lets the app send issue **text** — titles, bodies and comment text — to TypeSafe, for the ticket-readiness badge in the detail pane and for **semantic `/` search**, which adds issues judged to be *about* the query to the usual substring hits a few seconds later ([`docs/semantic-search.md`](docs/semantic-search.md)). It needs `TYPESAFE_API_KEY` too. This is a separate and much larger disclosure than `infer_priority_ranks`, which sends only label names: a private issue thread is often the most sensitive text in a repo. The two flags are independent in both directions, and neither ever sends the org or repo name. The badge is advisory — it cannot affect, delay or block a harness launch. Details: [`docs/ticket-readiness.md`](docs/ticket-readiness.md) and [`docs/adr/0004-*`](docs/adr/0004-issue-text-may-be-sent-behind-a-second-consent.md).
+`send_issue_text` lets the app send issue **text** — titles, bodies and comment text — to TypeSafe, for the ticket-readiness badge in the detail pane and for **semantic text search**, which adds issues judged to be *about* the query to the usual substring hits a few seconds later ([`docs/semantic-search.md`](docs/semantic-search.md)). It needs `TYPESAFE_API_KEY` too. This is a separate and much larger disclosure than `infer_priority_ranks`, which sends only label names: a private issue thread is often the most sensitive text in a repo. The two flags are independent in both directions, and neither ever sends the org or repo name. The badge is advisory — it cannot affect, delay or block a harness launch. Details: [`docs/ticket-readiness.md`](docs/ticket-readiness.md) and [`docs/adr/0004-*`](docs/adr/0004-issue-text-may-be-sent-behind-a-second-consent.md).
 
 `default_harness`, `workspace_roots` and `[harnesses.*]` configure sending an issue to a coding agent — see [Coding harnesses](#coding-harnesses) below.
 
@@ -328,7 +328,7 @@ code_number  = "#dcdcdc"
 | `Esc` / `q` | close the detail pane (from either pane) |
 | `o` / `O` | open issue / repo in the browser (on a dim row, the issue and repo it belongs to) |
 | `y` | copy the selected issue's short reference (`owner/repo#number`) to the clipboard, via OSC 52 |
-| `/` | free-text search (title, body, `#number`); in the repo workflows view, search runs |
+| `/` | [find in the list](#find-in-the-list): move to a row by its name, title or `#number`, without filtering; in the repo workflows view, search runs |
 | `#` | jump the selection to a loaded issue by number (moves the selector bar; does not filter — reveals a hidden match by clearing filters and relaxing the state filter, searches the current repo group first) |
 | `f` | cycle state filter: open → closed → all (in the repo workflows view: filter runs) |
 | `F` | filter editor (repo, assignee, author, label, priority, status, created/updated/closed date bounds, project) |
@@ -356,9 +356,23 @@ code_number  = "#dcdcdc"
 
 Sort keys: updated, created, closed, state, assignee, author, priority.
 
+## Find in the list
+
+`/` moves the cursor to a row by its text. Nothing is filtered and no group is opened or closed. The prompt sits on the bottom line and shows where you are, e.g. `2/7`.
+
+| Key | Action |
+|-----|--------|
+| typing | move to the first match, from the selected row downwards |
+| `↓` | next match, wrapping to the top |
+| `↑` | previous match, wrapping to the bottom |
+| `↓`/`↑` on an empty prompt | repeat the last search |
+| `Enter` / `Esc` | close and stay on the match |
+
+It matches what the list shows, ignoring case: repo and project status headers, issue and pull request titles, and numbers typed with `#` (`#12` also matches `#120`). Rows inside a collapsed group are not searched; `]` opens them all first. To narrow the list by title and body, use the text filter: `F`, then `Enter`.
+
 ### Editing keys
 
-Every text input (search, filters, assignees, title, org, and the comment/description editor) opens as a small popup box and supports readline-style editing; the new-issue form's title and description fields use the same editing keys but inline, in the form itself. The cursor is a block sitting **on** a character:
+Every text input (the find prompt, and the filters, assignees, title, org and comment/description popups and editors) supports readline-style editing; the new-issue form's title and description fields use the same editing keys but inline, in the form itself. The cursor is a block sitting **on** a character:
 
 | Key | Action |
 |-----|--------|
@@ -370,7 +384,7 @@ Every text input (search, filters, assignees, title, org, and the comment/descri
 | `Ctrl+U` / `Ctrl+K` | delete to line start / to line end |
 | `Ctrl+D` / `Delete` | delete the char under the cursor |
 
-Single-line popups (search, filters, assignees, title, org) and the new-issue form's inline title field scroll horizontally to keep the cursor visible when the value is wider than the box; `Enter` submits (on the new-issue title, `Enter` moves focus to the next field instead), `Esc` cancels.
+Single-line popups (run search, filters, assignees, title, org) and the new-issue form's inline title field scroll horizontally to keep the cursor visible when the value is wider than the box; `Enter` submits (on the new-issue title, `Enter` moves focus to the next field instead), `Esc` cancels.
 
 In the multi-line comment and description editors — including the new-issue form's inline description — text word-wraps at the editor's width, `↑`/`↓` move by *visual* (wrapped) row, `Enter` inserts a newline, and `Delete` at the end of a line joins the next line on.
 
