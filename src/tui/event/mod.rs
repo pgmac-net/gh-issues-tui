@@ -353,8 +353,6 @@ async fn event_loop(
     // Restored by `Drop` on every exit path out of this function, and by the
     // panic hook in `main` on the ones that never unwind this far.
     let mut title = crate::tui::title::TerminalTitle::new();
-    // Extended keys, only while the find prompt is open (#314).
-    let mut extended_keys = crate::tui::keyboard::ExtendedKeys::new(std::io::stdout());
 
     loop {
         // Driven off the drawn state rather than hooked into attach/detach/
@@ -362,7 +360,6 @@ async fn event_loop(
         // out of step with what is actually on screen. `sync` is a no-op
         // unless the title really changed, so this costs nothing per frame.
         title.sync(app.harness.active_meta().map(|s| s.issue_ref.as_str()));
-        extended_keys.sync(app.mode == Mode::Find);
 
         app.sync_loading(std::time::Instant::now());
         app.prune_pins(std::time::Instant::now());

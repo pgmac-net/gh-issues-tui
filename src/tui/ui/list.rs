@@ -430,7 +430,7 @@ fn find_prompt(app: &App, t: &Theme, width: u16) -> Vec<Span<'static>> {
     let (count, keys) = if query.is_empty() {
         let keys = match app.find.last.as_str() {
             "" => "type to find · Esc close".to_string(),
-            last => format!("Enter repeats \u{201c}{last}\u{201d} · Esc close"),
+            last => format!("\u{2191}/\u{2193} repeats \u{201c}{last}\u{201d} · Esc close"),
         };
         (None, keys)
     } else {
@@ -441,7 +441,7 @@ fn find_prompt(app: &App, t: &Theme, width: u16) -> Vec<Span<'static>> {
                 Span::styled(format!("{at}/{total}"), Style::default().fg(t.accent))
             }
         };
-        let keys = "Enter/\u{2193} next · Shift+Enter/\u{2191} prev · Esc close";
+        let keys = "\u{2191}/\u{2193} prev/next · Enter/Esc close";
         (Some(count), keys.to_string())
     };
     // The text scrolls rather than pushing the count off the line; the keys
@@ -649,7 +649,10 @@ mod indicator_tests {
         let line = find_line("calico", "", 1, 100);
         assert!(line.starts_with(" /calico"), "{line}");
         assert!(line.contains("1/1"), "{line}");
-        assert!(line.contains("Shift+Enter/\u{2191} prev"), "{line}");
+        assert!(
+            line.contains("\u{2191}/\u{2193} prev/next · Enter/Esc close"),
+            "{line}"
+        );
         assert!(!line.contains("a status line"), "{line}");
     }
 
@@ -663,7 +666,7 @@ mod indicator_tests {
     fn an_empty_find_prompt_offers_the_last_search() {
         let line = find_line("", "calico", 1, 100);
         assert!(
-            line.contains("Enter repeats \u{201c}calico\u{201d}"),
+            line.contains("\u{2191}/\u{2193} repeats \u{201c}calico\u{201d}"),
             "{line}"
         );
         assert!(!line.contains("no match"), "{line}");

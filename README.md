@@ -363,18 +363,16 @@ Sort keys: updated, created, closed, state, assignee, author, priority.
 | Key | Action |
 |-----|--------|
 | typing | move to the first match, from the selected row downwards |
-| `Enter` / `↓` | next match, wrapping to the top |
-| `Shift+Enter` / `↑` | previous match, wrapping to the bottom |
-| `Enter`/`↓`/`↑` on an empty prompt | repeat the last search |
-| `Esc` | close and stay on the match |
+| `↓` | next match, wrapping to the top |
+| `↑` | previous match, wrapping to the bottom |
+| `↓`/`↑` on an empty prompt | repeat the last search |
+| `Enter` / `Esc` | close and stay on the match |
 
 It matches what the list shows, ignoring case: repo and project status headers, issue and pull request titles, and numbers typed with `#` (`#12` also matches `#120`). Rows inside a collapsed group are not searched; `]` opens them all first. To narrow the list by title and body, use the text filter: `F`, then `Enter`.
 
-`Shift+Enter` needs a terminal that can tell it from `Enter`. Where it cannot, use `↑`.
-
 ### Editing keys
 
-Every text input (find, filters, assignees, title, org, and the comment/description editor) opens as a small popup box and supports readline-style editing; the new-issue form's title and description fields use the same editing keys but inline, in the form itself. The cursor is a block sitting **on** a character:
+Every text input (the find prompt, and the filters, assignees, title, org and comment/description popups and editors) supports readline-style editing; the new-issue form's title and description fields use the same editing keys but inline, in the form itself. The cursor is a block sitting **on** a character:
 
 | Key | Action |
 |-----|--------|

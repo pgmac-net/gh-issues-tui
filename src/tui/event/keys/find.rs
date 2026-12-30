@@ -4,7 +4,7 @@ use super::super::prelude::*;
 
 use super::shared::apply_input_editor_key;
 
-/// `Enter`/`↓` next, `Shift+Enter`/`↑` previous, `Esc` closes and stays put;
+/// `↓`/`↑` step through the matches, `Enter`/`Esc` close and stay put;
 /// anything else edits the text and moves to the first match from here.
 pub(crate) fn handle_find_key(
     app: &mut App,
@@ -13,20 +13,14 @@ pub(crate) fn handle_find_key(
     tx: &mpsc::UnboundedSender<AppEvent>,
 ) {
     match key.code {
-        KeyCode::Esc => {
+        // `Shift+Enter` is not used, so a terminal that reports it gets nothing.
+        KeyCode::Enter if key.modifiers.contains(KeyModifiers::SHIFT) => {}
+        KeyCode::Enter | KeyCode::Esc => {
             remember(app);
             app.mode = Mode::Normal;
         }
-        KeyCode::Enter => {
-            let forward = !key.modifiers.contains(KeyModifiers::SHIFT);
-            step(app, client, tx, forward);
-        }
         KeyCode::Down => step(app, client, tx, true),
         KeyCode::Up => step(app, client, tx, false),
-        // What a terminal that maps Shift+Enter to a newline sends.
-        KeyCode::Char('j') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-            step(app, client, tx, false);
-        }
         _ => {
             let before = app.input.buffer.clone();
             if apply_input_editor_key(&mut app.input, key) && app.input.buffer != before {
@@ -133,35 +127,46 @@ mod tests {
     }
 
     #[test]
-    fn enter_and_down_go_to_the_next_match() {
-        for code in [KeyCode::Enter, KeyCode::Down] {
-            let mut a = finding("disk");
-            press(&mut a, code);
-            assert_eq!(a.selected, 3, "{code:?}");
-            press(&mut a, code);
-            assert_eq!(a.selected, 1, "{code:?} wraps");
-            assert_eq!(a.mode, Mode::Find);
-        }
+    fn down_and_up_step_through_the_matches_and_wrap() {
+        let mut a = finding("disk");
+        press(&mut a, KeyCode::Down);
+        assert_eq!(a.selected, 3);
+        press(&mut a, KeyCode::Down);
+        assert_eq!(a.selected, 1, "wraps to the top");
+        press(&mut a, KeyCode::Up);
+        assert_eq!(a.selected, 3, "wraps to the bottom");
+        assert_eq!(a.mode, Mode::Find);
+    }
+
+    #[test]
+    fn enter_closes_and_stays_on_the_match() {
+        let mut a = finding("disk");
+        press(&mut a, KeyCode::Down);
+        press(&mut a, KeyCode::Enter);
+        assert_eq!(a.mode, Mode::Normal);
+        assert_eq!(a.selected, 3);
+        assert_eq!(a.find.last, "disk");
     }
 
     /// `Ctrl+J` is what a terminal that maps Shift+Enter to a newline sends.
     #[test]
-    fn every_form_of_previous_goes_back() {
+    fn shift_enter_does_nothing() {
         for k in [
             KeyEvent::new(KeyCode::Enter, KeyModifiers::SHIFT),
             KeyEvent::new(KeyCode::Char('j'), KeyModifiers::CONTROL),
-            key(KeyCode::Up),
         ] {
             let mut a = finding("disk");
             send(&mut a, k);
-            assert_eq!(a.selected, 3, "{k:?} wraps back from the first match");
+            assert_eq!(a.mode, Mode::Find, "{k:?}");
+            assert_eq!(a.selected, 1, "{k:?}");
+            assert_eq!(a.input.buffer, "disk", "{k:?}");
         }
     }
 
     #[test]
     fn the_string_can_still_be_edited_between_steps() {
         let mut a = finding("disk");
-        press(&mut a, KeyCode::Enter);
+        press(&mut a, KeyCode::Down);
         typed(&mut a, " f");
         assert_eq!(a.selected, 1);
         press(&mut a, KeyCode::Backspace);
@@ -179,8 +184,8 @@ mod tests {
     }
 
     #[test]
-    fn reopening_starts_empty_and_each_step_key_recalls_the_last_search() {
-        for (code, expect) in [(KeyCode::Enter, 3), (KeyCode::Down, 3), (KeyCode::Up, 3)] {
+    fn reopening_starts_empty_and_each_arrow_recalls_the_last_search() {
+        for code in [KeyCode::Down, KeyCode::Up] {
             let mut a = finding("disk");
             press(&mut a, KeyCode::Esc);
             press(&mut a, KeyCode::Char('/'));
@@ -188,7 +193,7 @@ mod tests {
             assert_eq!(a.selected, 1, "opening moves nothing");
             press(&mut a, code);
             assert_eq!(a.input.buffer, "disk");
-            assert_eq!(a.selected, expect, "{code:?}");
+            assert_eq!(a.selected, 3, "{code:?}");
         }
     }
 
@@ -199,7 +204,7 @@ mod tests {
         press(&mut a, KeyCode::Char('/'));
         press(&mut a, KeyCode::Esc);
         press(&mut a, KeyCode::Char('/'));
-        press(&mut a, KeyCode::Enter);
+        press(&mut a, KeyCode::Down);
         assert_eq!(a.input.buffer, "disk");
     }
 
@@ -207,7 +212,7 @@ mod tests {
     fn a_step_with_nothing_to_recall_does_nothing() {
         let mut a = app();
         press(&mut a, KeyCode::Char('/'));
-        press(&mut a, KeyCode::Enter);
+        press(&mut a, KeyCode::Down);
         assert_eq!(a.selected, 0);
         assert_eq!(a.mode, Mode::Find);
     }

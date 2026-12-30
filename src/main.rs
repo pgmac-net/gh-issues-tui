@@ -56,8 +56,6 @@ fn install_panic_hook() {
     let original = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         // Best-effort terminal restore so the panic message is readable.
-        // Before leaving the alternate screen, which the request belongs to.
-        tui::keyboard::restore();
         let _ = crossterm::terminal::disable_raw_mode();
         let _ = crossterm::execute!(std::io::stderr(), crossterm::terminal::LeaveAlternateScreen);
         // A hook runs before unwinding, so `TerminalTitle`'s Drop may never be

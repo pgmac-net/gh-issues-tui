@@ -10,7 +10,7 @@ use super::prelude::*;
 /// What outlives the prompt. Session-only: never saved in the layout.
 #[derive(Debug, Default)]
 pub struct FindState {
-    /// The last search, which `Enter` on an empty prompt brings back.
+    /// The last search, which `↑`/`↓` on an empty prompt bring back.
     pub last: String,
 }
 
