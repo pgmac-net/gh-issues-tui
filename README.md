@@ -215,7 +215,15 @@ Files live in `~/.local/state/gh-issues/layout/` (`$XDG_STATE_HOME` is honoured)
 
 ### Sub-issues
 
-Sub-issues nest under their parent in the list, to any depth, with `▾`/`▸` to collapse a parent and GitHub's own progress after its title (`5/5`, which counts children that are closed or filtered out). When a filter hides a parent, it stays as a dim row with a hollow dot (`○`), so the tree keeps its shape. A parent that isn't loaded at all (closed while you show open issues, or in another repo or owner) is drawn the same way from what the child knows about it. It's read-only: write keys say it isn't loaded, and `o` opens it. Every issue stays in its own repo's group, so a parent from another repo shows with its repo name. The reverse works too: a parent also lists its loaded sub-issues from other repos, dim, under it (`web#20` under `api#10`), as long as they pass your filters; the repo filter doesn't hide them. `Enter` on a dim row from another repo jumps to that issue's own row (`←`/`→`/`Space` fold and unfold it in place). Sub-issues that aren't loaded (another owner, a repo or state not fetched) are fetched for their parent after each refresh and shown the same way, read-only: `Enter` and `o` open them in the browser (GitHub only). The detail pane adds one line for an issue's links when it has any: `parent: #227 …`, `sub-issues: 5/5 done`, and `blocked by` / `blocking` / `related` counts. Linear and Jira show one level of parent. Full detail: [docs/sub-issues.md](docs/sub-issues.md).
+Sub-issues nest under their parent in the list, to any depth, with `▾`/`▸` to collapse a parent and GitHub's own progress after its title (`5/5`, which counts children that are closed or filtered out). When a filter hides a parent, it stays as a dim row with a hollow dot (`○`), so the tree keeps its shape. A parent that isn't loaded at all (closed while you show open issues, or in another repo or owner) is drawn the same way from what the child knows about it. It's read-only: write keys say it isn't loaded, and `o` opens it. Every issue stays in its own repo's group, so a parent from another repo shows with its repo name. The reverse works too: a parent also lists its loaded sub-issues from other repos, dim, under it (`web#20` under `api#10`), as long as they pass your filters; the repo filter doesn't hide them. `Enter` on a dim row from another repo jumps to that issue's own row (`←`/`→`/`Space` fold and unfold it in place). Sub-issues that aren't loaded (another owner, a repo or state not fetched) are fetched for their parent after each refresh and shown the same way, read-only: `Enter` and `o` open them in the browser (GitHub only). The detail pane adds one line for an issue's links when it has any: `parent: #227 …` and `blocked by` / `blocking` / `related` counts. Linear and Jira show one level of parent. Full detail: [docs/sub-issues.md](docs/sub-issues.md).
+
+A parent's detail pane also draws a completion bar under the readiness line, one segment per sub-issue with `completed/total` after it (GitHub only):
+
+```
+█████▉█████▉█████▉█████▉█████▉████▉████▉ 1/7
+```
+
+Closed segments come first, in the profile's `closed` colour (purple by default). An open segment takes the colour of its status label (`status:*`, or `in-progress`, `in-review`, `blocked`, `todo`, `backlog`), and is light grey without one. Full detail: [docs/sub-issue-completion-bar.md](docs/sub-issue-completion-bar.md).
 
 ### Filters and fetching
 
@@ -281,6 +289,7 @@ runs_eta      = "#fabd2f" # runs tab: time left and ETA clock (default: warning)
 runs_eta_bold = true      # runs tab: bold forecast (default: true)
 runs_elapsed  = "#928374" # runs tab: time taken (default: dim)
 runs_progress = "#b8bb26" # runs tab: done/total counts, 1/2 jobs (default: open)
+subissue_todo = "#bdae93" # sub-issue bar: not started (default: light grey)
 
 [color_profiles.mono]
 accent = "white"

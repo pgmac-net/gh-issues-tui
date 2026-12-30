@@ -39,6 +39,7 @@ pub mod runs;
 mod scope;
 pub mod search;
 mod selection;
+pub mod sub_progress;
 mod subtree;
 mod target;
 mod vocab;
@@ -72,6 +73,9 @@ pub use run_filter::RunFilterField;
 pub use run_tree::{RunRow, RunRowKind, RunsData};
 pub use runs::{DetailTab, RunsFetch, RunsState, RunsWork};
 pub use scope::Loaded;
+#[cfg(test)]
+pub use sub_progress::Segment;
+pub use sub_progress::{ProgressKind, SubBar};
 pub use target::MutationTarget;
 pub use vocab::Vocab;
 

@@ -84,6 +84,10 @@ Terms used across this repo's code and docs.
 
 **Outside sub-issue**: a sub-issue fetched for its parent because it is not in the loaded scope (another owner or repo not fetched, closed while showing open, outside a pushed-down filter) (#261). A full issue, filtered like any other, held in `App.outside` apart from `App.repos`: drawn as a context row, never counted, read-only (`o` and `Enter` open it). *Avoid*: "stub", which has only what a descendant's ancestry carries; "loaded", which still means inside the loaded scope.
 
+**Completion bar** (#311): a parent's progress in the detail pane, one **segment** per sub-issue. *Avoid*: "progress bar" alone, which reads as loading.
+
+**Status label**: an open sub-issue's `status:*` label, or `in-progress`, `in-review`, `blocked`, `todo`, `backlog`, whose colour its segment takes. *Avoid*: confusing it with **project status**, which is a project field, not a label.
+
 **Anchor**: the visible issue of a group that a cross-repo descendant hangs under. Only visible issues anchor; a context row never does, so an epic drawn as context does not pull its whole tree into the group.
 
 **Stub**: a context row whose issue is not loaded, known only from a descendant's ancestry. Read-only; `o` opens it.

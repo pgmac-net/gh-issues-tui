@@ -243,6 +243,7 @@ pub(crate) fn detail_geometry(app: &App) -> Option<DetailGeometry> {
             issue,
             app.selected_readiness(),
             app.selected_project_line().as_deref(),
+            app.sub_bar(issue).as_ref(),
             inner_w,
         ),
         body_view,

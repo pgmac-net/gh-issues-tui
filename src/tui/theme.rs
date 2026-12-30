@@ -52,6 +52,9 @@ pub struct Theme {
     /// The runs tab's done/total counts (`1/2` jobs, `3/5` steps). Follows
     /// `open` unless set.
     pub runs_progress: Color,
+    /// The sub-issue bar's not-started segments (#311). Light grey, since
+    /// `dim` is dark.
+    pub subissue_todo: Color,
 }
 
 impl Default for Theme {
@@ -82,6 +85,7 @@ impl Default for Theme {
             runs_eta_bold: true,
             runs_elapsed: Color::DarkGray,
             runs_progress: Color::Green,
+            subissue_todo: Color::Gray,
         }
     }
 }
@@ -117,6 +121,8 @@ pub struct ColorProfile {
     pub runs_elapsed: Option<Color>,
     /// Runs tab done/total counts; defaults to the profile's `open`.
     pub runs_progress: Option<Color>,
+    /// Sub-issue bar not-started colour (#311).
+    pub subissue_todo: Option<Color>,
 }
 
 impl Theme {
@@ -149,6 +155,7 @@ impl Theme {
             runs_eta_bold: profile.runs_eta_bold.unwrap_or(d.runs_eta_bold),
             runs_elapsed: profile.runs_elapsed.unwrap_or(dim),
             runs_progress: profile.runs_progress.unwrap_or(open),
+            subissue_todo: profile.subissue_todo.unwrap_or(d.subissue_todo),
         }
     }
 }
