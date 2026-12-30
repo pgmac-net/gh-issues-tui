@@ -44,8 +44,10 @@ One line under the assignees/labels line, only when the issue has links, each pa
 
 ```
 parent: #227 Refactor after organic growth
-parent: api#12 Refactor · sub-issues: 2/5 done · blocked by 1 · related 3
+parent: api#12 Refactor · blocked by 1 · related 3
 ```
+
+Sub-issue progress is drawn as a [completion bar](sub-issue-completion-bar.md) further down the header (#311), not in this line.
 
 Full lists of sub-issues, dependencies and related issues are a follow-up design.
 
@@ -91,7 +93,7 @@ Linear's children are only a connection, which would count against its per-query
 
 - State "all": `▾ ● #227 … 5/5` with #229–#233 nested under it.
 - `/Granular`: `▾ ○ #227 … 5/5` (context row), with #229 under it.
-- Detail of #229: `parent: #227 Refactor after organic growth`. Detail of #227: `sub-issues: 5/5 done`.
+- Detail of #229: `parent: #227 Refactor after organic growth`. Detail of #227: `sub-issues: 5/5 done` (the text the bar replaced in #311).
 - Full org fetch: 204 issues, 6 points, the same as before.
 
 Not seen live: a stub (pgmac-net has no open sub-issue under an unloaded parent), cross-repo parents (none exist), and Linear/Jira. These are covered by unit tests.

@@ -14,6 +14,7 @@ mod pr;
 mod project_pr;
 mod repo_runs;
 mod runs;
+mod sub_bar;
 mod widgets;
 
 #[cfg(test)]

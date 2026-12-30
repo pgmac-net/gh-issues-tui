@@ -3,8 +3,10 @@ use super::list::pane_border;
 use super::list::{state_style, title_style};
 use super::prelude::*;
 use super::runs::{draw_detail_runs, tab_title};
+use super::sub_bar;
 use super::widgets::{apply_hyperlinks, inner_area, paragraph_height, render_region_scrollbar};
 use crate::provider::types::IssueStub;
+use crate::tui::app::SubBar;
 use crate::tui::app::{DetailSel, Focus, Mode};
 use crate::tui::markdown;
 use crate::tui::markdown::LinkSpan;
@@ -99,6 +101,7 @@ pub(super) fn draw_detail_body(
         issue,
         app.selected_readiness(),
         app.selected_project_line().as_deref(),
+        app.sub_bar(issue).as_ref(),
         selected,
         inner_w as usize,
         t,
@@ -221,11 +224,12 @@ pub(super) fn body_lines(
     issue: &Issue,
     readiness: Option<&Readiness>,
     project: Option<&str>,
+    sub_bar: Option<&SubBar>,
     selected: impl Into<Highlight>,
     width: usize,
     t: &Theme,
 ) -> Vec<Line<'static>> {
-    body_lines_links(issue, readiness, project, selected, width, t).0
+    body_lines_links(issue, readiness, project, sub_bar, selected, width, t).0
 }
 
 /// [`body_lines`] plus the URL positions in the description, with each link's
@@ -235,6 +239,7 @@ pub(super) fn body_lines_links(
     issue: &Issue,
     readiness: Option<&Readiness>,
     project: Option<&str>,
+    sub_bar: Option<&SubBar>,
     selected: impl Into<Highlight>,
     width: usize,
     t: &Theme,
@@ -317,6 +322,11 @@ pub(super) fn body_lines_links(
             Style::default().fg(verdict_colour(&verdict, t)),
         )));
     }
+    // The sub-issue completion bar (#311): one row, counted by
+    // `body_content_height` like the lines above it.
+    if let Some(bar) = sub_bar {
+        lines.push(sub_bar::line(bar, width, t));
+    }
     lines.push(Line::default());
     let base = lines.len();
     let (md_lines, md_links) = markdown::render_with_links(&issue.body, width, t);
@@ -332,8 +342,8 @@ pub(super) fn body_lines_links(
 }
 
 /// The detail pane's one-line summary of how an issue is linked (#234): its
-/// parent, its sub-issue progress, and its blocked-by / blocking / related
-/// counts. Each part only when present; `None` when there are none, so an
+/// parent and its blocked-by / blocking / related counts (sub-issue progress is
+/// the completion bar's, #311). Each part only when present; `None` when there are none, so an
 /// unlinked issue's pane is exactly as before. Full lists are a follow-up.
 pub(super) fn relations_summary(issue: &Issue) -> Option<String> {
     let mut parts = Vec::new();
@@ -348,9 +358,6 @@ pub(super) fn relations_summary(issue: &Issue) -> Option<String> {
             format!("{}#{}", parent.repo, parent.number)
         };
         parts.push(format!("parent: {reference} {}", parent.title));
-    }
-    if let Some(p) = issue.sub_issues {
-        parts.push(format!("sub-issues: {}/{} done", p.completed, p.total));
     }
     if let Some(r) = issue.relations {
         for (n, what) in [
@@ -504,6 +511,7 @@ pub fn body_content_height(
     issue: &Issue,
     readiness: Option<&Readiness>,
     project: Option<&str>,
+    sub_bar: Option<&SubBar>,
     width: u16,
 ) -> u16 {
     paragraph_height(
@@ -511,6 +519,7 @@ pub fn body_content_height(
             issue,
             readiness,
             project,
+            sub_bar,
             false,
             width as usize,
             &Theme::default(),
@@ -559,12 +568,12 @@ mod tests {
     /// `body_content_height` with no readiness badge — what every test here
     /// predates, and what the pane renders with the feature off.
     fn body_content_height_t(issue: &Issue, width: u16) -> u16 {
-        super::body_content_height(issue, None, None, width)
+        super::body_content_height(issue, None, None, None, width)
     }
 
     /// `body_lines` with no readiness badge.
     fn body_lines_t(issue: &Issue, selected: bool, width: usize, t: &Theme) -> Vec<Line<'static>> {
-        super::body_lines(issue, None, None, selected, width, t)
+        super::body_lines(issue, None, None, None, selected, width, t)
     }
 
     use super::super::draw;
@@ -626,8 +635,8 @@ mod tests {
         });
         assert_eq!(
             relations_summary(&i).as_deref(),
-            Some("parent: api#12 Refactor · sub-issues: 2/5 done · blocked by 1 · related 3"),
-            "zero counts are left out"
+            Some("parent: api#12 Refactor · blocked by 1 · related 3"),
+            "zero counts are left out, and the bar shows sub-issue progress"
         );
     }
 
@@ -640,6 +649,109 @@ mod tests {
             body_content_height_t(&linked, 80),
             body_content_height_t(&plain, 80) + 1
         );
+    }
+
+    fn two_of_three() -> SubBar {
+        use crate::tui::app::{ProgressKind, Segment};
+        let seg = |kind| Segment {
+            kind,
+            colour: String::new(),
+        };
+        SubBar {
+            completed: 2,
+            total: 3,
+            segments: vec![
+                seg(ProgressKind::Closed),
+                seg(ProgressKind::Closed),
+                seg(ProgressKind::NoStatus),
+            ],
+        }
+    }
+
+    fn row_texts(lines: &[Line]) -> Vec<String> {
+        lines
+            .iter()
+            .map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect())
+            .collect()
+    }
+
+    /// #311: the bar sits under the readiness line, or where that would be.
+    #[test]
+    fn the_sub_issue_bar_follows_the_readiness_line() {
+        let t = Theme::default();
+        let bar = two_of_three();
+        let with = |readiness: Option<&Readiness>| {
+            row_texts(&super::body_lines(
+                &issue(vec![]),
+                readiness,
+                None,
+                Some(&bar),
+                false,
+                80,
+                &t,
+            ))
+        };
+        let ready = Readiness {
+            specifics: 0.9,
+            criteria: 0.9,
+            actionable: 0.9,
+            blocked: 0.1,
+            duplicate: 0.1,
+        };
+        let rows = with(Some(&ready));
+        assert!(rows[3].starts_with("readiness:"), "{rows:?}");
+        assert!(rows[4].ends_with(" 2/3"), "{rows:?}");
+        assert_eq!(rows[5], "", "{rows:?}");
+        let rows = with(None);
+        assert!(rows[3].ends_with(" 2/3"), "{rows:?}");
+        assert_eq!(rows[4], "", "{rows:?}");
+    }
+
+    #[test]
+    fn the_sub_issue_bar_is_counted_in_the_body_height() {
+        let plain = issue(vec![]);
+        let bar = two_of_three();
+        for width in [20, 80] {
+            assert_eq!(
+                super::body_content_height(&plain, None, None, Some(&bar), width),
+                body_content_height_t(&plain, width) + 1,
+                "width {width}"
+            );
+        }
+    }
+
+    /// #311: an open parent's pane draws the bar from what is loaded, and the
+    /// links line no longer repeats the count.
+    #[test]
+    fn a_parents_pane_draws_the_bar_and_keeps_its_other_links() {
+        use crate::provider::types::{Relations, RepoIssues, SubIssueProgress};
+        let mut app = test_app();
+        let mut parent = issue(vec![]);
+        parent.sub_issues = Some(SubIssueProgress {
+            completed: 1,
+            total: 7,
+        });
+        parent.relations = Some(Relations {
+            blocked_by: 1,
+            blocking: 0,
+            related: 0,
+        });
+        app.set_data(vec![RepoIssues {
+            repo: "r".into(),
+            repo_url: "u".into(),
+            issues: vec![parent],
+        }]);
+        app.selected = 1;
+        app.detail.open = true;
+        let buf = render_app(&app, 160, 30);
+        let text: String = (0..buf.area.height)
+            .flat_map(|y| (0..buf.area.width).map(move |x| (x, y)))
+            .map(|(x, y)| buf[(x, y)].symbol().to_string())
+            .collect();
+        assert!(text.contains("█▉"), "{text}");
+        assert!(text.contains(" 1/7"), "{text}");
+        assert!(text.contains("blocked by 1"), "{text}");
+        assert!(!text.contains("sub-issues:"), "{text}");
     }
 
     /// #234: a selected stub gets its own read-only pane, not "no issue".
@@ -1169,11 +1281,11 @@ mod readiness_tests {
     #[test]
     fn the_project_line_is_counted_in_the_measured_height() {
         let issue = issue(vec![]);
-        let without = body_content_height(&issue, None, None, 80);
+        let without = body_content_height(&issue, None, None, None, 80);
         let line = "project: SRE Harness · status: Backlog";
-        let with = body_content_height(&issue, None, Some(line), 80);
+        let with = body_content_height(&issue, None, Some(line), None, 80);
         assert_eq!(with, without + 1, "one line, counted");
-        let text: String = body_lines(&issue, None, Some(line), false, 80, &Theme::default())
+        let text: String = body_lines(&issue, None, Some(line), None, false, 80, &Theme::default())
             .iter()
             .flat_map(|l| l.spans.iter())
             .map(|s| s.content.as_ref())
@@ -1184,8 +1296,8 @@ mod readiness_tests {
     #[test]
     fn the_badge_is_counted_in_the_measured_height() {
         let issue = issue(vec![]);
-        let without = body_content_height(&issue, None, None, 80);
-        let with = body_content_height(&issue, Some(&ready()), None, 80);
+        let without = body_content_height(&issue, None, None, None, 80);
+        let with = body_content_height(&issue, Some(&ready()), None, None, 80);
         assert_eq!(with, without + 1, "one line, counted");
     }
 
@@ -1194,8 +1306,8 @@ mod readiness_tests {
     #[test]
     fn no_judgement_renders_nothing_and_changes_no_geometry() {
         let issue = issue(vec![]);
-        assert_eq!(body_content_height(&issue, None, None, 80), 4);
-        let lines = body_lines(&issue, None, None, false, 80, &Theme::default());
+        assert_eq!(body_content_height(&issue, None, None, None, 80), 4);
+        let lines = body_lines(&issue, None, None, None, false, 80, &Theme::default());
         let text: String = lines
             .iter()
             .flat_map(|l| l.spans.iter())
@@ -1208,6 +1320,7 @@ mod readiness_tests {
         body_lines(
             &issue(vec![]),
             Some(readiness),
+            None,
             None,
             false,
             200,
